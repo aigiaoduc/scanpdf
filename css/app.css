@@ -347,3 +347,13 @@ select:focus,.text-input:focus{border-color:var(--violet)}
 .coffee-bank{font-weight:800;color:var(--text);margin:0 0 4px}
 .coffee-note{color:var(--muted);font-size:.9rem;margin:0}
 @media (max-width:380px){.author-actions{flex-direction:column}.author-coffee{width:62px;height:66px}}
+
+/* v1.2.0 — sửa góc giấy */
+#cam-quad-poly{stroke-width:3;stroke-linejoin:round}
+.cam-guide{transition:opacity .25s}
+.crop-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.55);color:#fde68a;font-weight:600}
+.thumb-warn{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;background:#f59e0b;color:#1c1005;font-weight:900;display:grid;place-items:center;font-size:.8rem;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.crop-loupe{position:absolute;width:118px;height:118px;border-radius:50%;border:3px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.6);pointer-events:none;z-index:5;background-repeat:no-repeat;background-color:#000}
+.crop-loupe::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #a78bfa;border-radius:50%}
+.crop-warn{color:#fbbf24;font-weight:600}
+.modal-actions.wrap{flex-wrap:wrap}

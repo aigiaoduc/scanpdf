@@ -4,7 +4,7 @@
  *
  * CÁCH CẬP NHẬT BẢN MỚI:
  *   1. Thay các file mới (index.html / css / js / lib ...).
- *   2. Tăng VERSION ở dòng dưới, ví dụ 'quet-tai-lieu-v1.1.0' -> 'quet-tai-lieu-v1.1.1'
+ *   2. Tăng VERSION ở dòng dưới, ví dụ 'quet-tai-lieu-v1.2.0' -> 'quet-tai-lieu-v1.1.1'
  *      (bắt buộc đổi VERSION thì trình duyệt mới coi đây là bản service worker mới,
  *       tải lại app shell và xóa cache cũ).
  *   3. Commit + push lên GitHub Pages.
@@ -21,7 +21,7 @@
  *   - { type: 'SKIP_WAITING' }  -> kích hoạt ngay bản service worker đang chờ.
  */
 
-const VERSION = 'quet-tai-lieu-v1.1.0';
+const VERSION = 'quet-tai-lieu-v1.2.0';
 const CACHE_NAME = VERSION;
 const CACHE_PREFIX = 'quet-tai-lieu-';
 

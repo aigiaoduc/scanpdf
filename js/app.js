@@ -220,6 +220,7 @@
     var opts = pickerOpts || {};
     pickerOpts = null;
     if (opts.kind === 'image' && !opts.img2pdf) {
+      if (files.length === 1) opts.confirmCrop = true;
       Q.importImageBlobs(files, opts);
     } else if (opts.img2pdf) {
       Q.importImageBlobs(files, Object.assign({}, opts, { openTab: 'export', name: Q.docTitle('Ảnh sang PDF') }));
@@ -468,7 +469,7 @@
   window.__quet = {
     listDocs: function () { return Q.db.listDocs(); },
     listFolders: function () { return Q.db.listFolders(); },
-    version: '1.1.0'
+    version: '1.2.0'
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

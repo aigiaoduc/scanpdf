@@ -5,7 +5,7 @@
   var stream = null, track = null, torchOn = false;
   var shots = [];            /* Blob các ảnh đã chụp trong phiên */
   var ctx = {};              /* {targetDoc, folderId} */
-  var detectTimer = null, stableSince = 0, lastQuad = null, capturing = false, lastShotAt = 0;
+  var detectTimer = null, stableSince = 0, smoothQuad = null, goodFrames = 0, capturing = false, lastShotAt = 0, detecting = false;
 
   function el(id) { return Q.$(id); }
   function setHint(t) { el('#cam-hint').textContent = t; }
@@ -21,7 +21,7 @@
   Q.openCamera = function (opts) {
     opts = opts || {};
     ctx = { targetDoc: opts.targetDoc || null, folderId: opts.folderId || null };
-    shots = []; capturing = false; stableSince = 0; lastQuad = null;
+    shots = []; capturing = false; stableSince = 0; smoothQuad = null; goodFrames = 0;
     Q.showView('camera');
     el('#cam-error').hidden = true;
     el('#cam-shutter').disabled = false;
@@ -82,7 +82,7 @@
     } catch (e) { /* không hỗ trợ */ }
   }
   function stopStream() {
-    if (detectTimer) { clearInterval(detectTimer); detectTimer = null; }
+    if (detectTimer) { clearTimeout(detectTimer); detectTimer = null; }
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
     stream = null; track = null; torchOn = false;
     var video = el('#cam-video');
@@ -95,34 +95,98 @@
     if (goBack !== false && Q.showView) Q.showView(ctx.targetDoc ? 'editor' : 'home');
   };
 
-  /* Dò mép trên khung hình thu nhỏ; tự chụp khi tứ giác ổn định ~1,5 giây */
+  /* Ánh xạ tọa độ: video hiển thị object-fit:cover nên khung hình thật bị
+     cắt hai bên/trên dưới so với màn hình. Tính vùng video đang nhìn thấy
+     để vẽ khung tím đúng chỗ và chụp đúng vùng người dùng đã căn. */
+  function visibleRect() {
+    var video = el('#cam-video');
+    var stage = video.parentElement;
+    var sw = stage.clientWidth, sh = stage.clientHeight;
+    var vw = video.videoWidth, vh = video.videoHeight;
+    if (!sw || !sh || !vw || !vh) return null;
+    var scale = Math.max(sw / vw, sh / vh);
+    var dispW = vw * scale, dispH = vh * scale;
+    var offX = (sw - dispW) / 2, offY = (sh - dispH) / 2;
+    return {
+      stageW: sw, stageH: sh, vw: vw, vh: vh, scale: scale, offX: offX, offY: offY,
+      /* vùng video (px gốc) đang hiển thị trên màn hình */
+      sx: Math.max(0, -offX / scale), sy: Math.max(0, -offY / scale),
+      sw2: Math.min(vw, sw / scale), sh2: Math.min(vh, sh / scale)
+    };
+  }
+  function drawQuad(corners) {
+    var poly = el('#cam-quad-poly'), svg = el('#cam-quad'), guide = el('#cam-guide');
+    var vr = visibleRect();
+    if (!corners || !vr) {
+      poly.setAttribute('points', '');
+      if (guide) guide.style.opacity = '1';
+      return;
+    }
+    svg.setAttribute('viewBox', '0 0 ' + vr.stageW + ' ' + vr.stageH);
+    poly.setAttribute('points', corners.map(function (pt) {
+      return (vr.offX + pt.x * vr.vw * vr.scale).toFixed(1) + ',' +
+        (vr.offY + pt.y * vr.vh * vr.scale).toFixed(1);
+    }).join(' '));
+    if (guide) guide.style.opacity = '0.25';
+  }
+  function quadJump(a, b) {
+    var m = 0;
+    for (var i = 0; i < 4; i++) {
+      m = Math.max(m, Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y));
+    }
+    return m;
+  }
+  /* Dò mép trực tiếp: chỉ vẽ khung khi qua cổng hợp lệ và ổn định vài
+     khung liên tiếp; làm mượt góc chống rung; tự chụp khi ổn định đủ lâu. */
   function startAutoDetect() {
-    if (detectTimer) clearInterval(detectTimer);
-    detectTimer = setInterval(function () {
+    if (detectTimer) clearTimeout(detectTimer);
+    var tick = function () {
+      detectTimer = setTimeout(tick, 420);
       var video = el('#cam-video');
-      if (!stream || !video.videoWidth || capturing) return;
-      var corners = Q.detectCorners(video, video.videoWidth, video.videoHeight);
-      var poly = el('#cam-quad-poly');
-      if (!corners) {
-        poly.setAttribute('points', '');
-        stableSince = 0; lastQuad = null;
-        return;
-      }
-      poly.setAttribute('points', corners.map(function (p) {
-        return (p.x * 100).toFixed(1) + ',' + (p.y * 100).toFixed(1);
-      }).join(' '));
-      if (!el('#cam-auto').checked) return;
-      var now = Date.now();
-      if (now - lastShotAt < 1600) return;
-      var moved = !lastQuad || corners.some(function (p, i) {
-        return Math.abs(p.x - lastQuad[i].x) > 0.02 || Math.abs(p.y - lastQuad[i].y) > 0.02;
-      });
-      if (moved) { stableSince = now; lastQuad = corners; setHint('Đã thấy giấy, giữ yên máy…'); return; }
-      if (stableSince && now - stableSince >= 1500) {
-        setHint('Đang chụp…');
-        capture();
-      }
-    }, 300);
+      if (!stream || !video.videoWidth || capturing || detecting) return;
+      detecting = true;
+      /* Nhường luồng cho giao diện rồi mới phân tích khung thu nhỏ */
+      setTimeout(function () {
+        try {
+          var found = Q.detectDocument(video, video.videoWidth, video.videoHeight, { maxSide: 320 });
+          if (!found || found.fullFrame) {
+            goodFrames = 0; smoothQuad = null; stableSince = 0;
+            drawQuad(null);
+            if (!capturing) setHint('Đưa giấy vào khung, giữ máy thẳng và đủ sáng');
+            return;
+          }
+          var corners = found.corners;
+          if (smoothQuad && quadJump(smoothQuad, corners) < 0.09) {
+            goodFrames++;
+            smoothQuad = smoothQuad.map(function (pt, i) {
+              return {
+                x: pt.x + (corners[i].x - pt.x) * 0.45,
+                y: pt.y + (corners[i].y - pt.y) * 0.45
+              };
+            });
+          } else {
+            goodFrames = 1;
+            smoothQuad = corners;
+            stableSince = 0;
+          }
+          if (goodFrames >= 2) drawQuad(smoothQuad);
+          var now = Date.now();
+          if (goodFrames >= 3 && !stableSince) stableSince = now;
+          if (el('#cam-auto').checked) {
+            if (now - lastShotAt < 1800) return;
+            if (stableSince && now - stableSince >= 1100) {
+              setHint('Đã bắt được mép giấy, đang chụp…');
+              capture();
+            } else if (goodFrames >= 2) {
+              setHint('Đã thấy giấy, giữ yên máy…');
+            }
+          } else if (goodFrames >= 2) {
+            setHint('Đã bắt được mép giấy — bấm nút chụp nhé');
+          }
+        } finally { detecting = false; }
+      }, 0);
+    };
+    tick();
   }
 
   function capture() {
@@ -130,12 +194,30 @@
     if (!stream || !video.videoWidth || capturing) return Promise.resolve();
     capturing = true;
     lastShotAt = Date.now();
-    stableSince = 0; lastQuad = null;
-    var canvas = Q.mkCanvas(video.videoWidth, video.videoHeight);
-    canvas.getContext('2d').drawImage(video, 0, 0);
+    var vr = visibleRect();
+    var canvas, corners = null;
+    if (vr) {
+      /* Chụp đúng vùng đang nhìn thấy; góc đã bắt được đổi sang hệ tọa độ
+         của ảnh cắt này để nắn đúng trang người dùng đã căn. */
+      canvas = Q.mkCanvas(vr.sw2, vr.sh2);
+      canvas.getContext('2d').drawImage(video, vr.sx, vr.sy, vr.sw2, vr.sh2, 0, 0, vr.sw2, vr.sh2);
+      if (smoothQuad && goodFrames >= 2) {
+        corners = smoothQuad.map(function (pt) {
+          return {
+            x: Q.clamp((pt.x * vr.vw - vr.sx) / vr.sw2, 0, 1),
+            y: Q.clamp((pt.y * vr.vh - vr.sy) / vr.sh2, 0, 1)
+          };
+        });
+        if (!Q.quadLooksValid(corners)) corners = null;
+      }
+    } else {
+      canvas = Q.mkCanvas(video.videoWidth, video.videoHeight);
+      canvas.getContext('2d').drawImage(video, 0, 0);
+    }
+    stableSince = 0; goodFrames = 0;
     return Q.canvasBlob(canvas, 'image/jpeg', 0.92).then(function (blob) {
       capturing = false;
-      shots.push(blob);
+      shots.push({ blob: blob, corners: corners });
       if (navigator.vibrate) navigator.vibrate(30);
       if (el('#cam-batch').checked) {
         updateBatchUI();
@@ -155,7 +237,8 @@
     shots = [];
     stopStream();
     return Q.importImageBlobs(blobs, {
-      targetDoc: ctx.targetDoc, folderId: ctx.folderId, openTab: 'edit'
+      targetDoc: ctx.targetDoc, folderId: ctx.folderId, openTab: 'edit',
+      confirmCrop: blobs.length === 1
     });
   }
 
@@ -184,7 +267,7 @@
       var file = this.files && this.files[0];
       this.value = '';
       if (!file) return;
-      shots.push(file);
+      shots.push({ blob: file, corners: null });
       if (el('#cam-batch').checked) { updateBatchUI(); setHint('Đã chụp ' + shots.length + ' trang. Chụp tiếp hoặc bấm Xong.'); }
       else finish();
     });

@@ -21,6 +21,7 @@
       Q.showView('editor');
       setTab(openTab || 'edit');
       renderAll();
+      maybeConfirmCrop();
     }).catch(function (err) {
       Q.toast(Q.friendlyError(err, 'Không mở được tài liệu.'), true);
     });
@@ -32,7 +33,13 @@
     Q.showView('editor');
     setTab(openTab || 'edit');
     renderAll();
+    maybeConfirmCrop();
   };
+  function maybeConfirmCrop() {
+    if (!Q.pendingCropConfirm) return;
+    Q.pendingCropConfirm = false;
+    setTimeout(function () { if (doc && page()) openCrop(true); }, 350);
+  }
 
   function save() {
     if (!doc) return Promise.resolve();
@@ -69,6 +76,8 @@
       ? 'Trang ' + (pageIdx + 1) + '/' + doc.pages.length : 'Chưa có trang';
     var img = el('#ed-img');
     if (!p) { img.removeAttribute('src'); return; }
+    var banner = el('#crop-banner');
+    if (banner) banner.hidden = !p.needsCrop;
     var blob = p.processedBlob || p.warpedBlob || p.originalBlob;
     if (stageUrl) URL.revokeObjectURL(stageUrl);
     stageUrl = URL.createObjectURL(blob);
@@ -85,7 +94,9 @@
       item.dataset.testid = 'thumb-page-' + (i + 1);
       var url = URL.createObjectURL(p.processedBlob || p.warpedBlob || p.originalBlob);
       thumbUrls.push(url);
-      item.innerHTML = '<img src="' + url + '" alt="Trang ' + (i + 1) + '"><small>' + (i + 1) + '</small>';
+      item.innerHTML = '<img src="' + url + '" alt="Trang ' + (i + 1) + '">' +
+        (p.needsCrop ? '<span class="thumb-warn" title="Chưa dò rõ mép giấy">!</span>' : '') +
+        '<small>' + (i + 1) + '</small>';
       item.onclick = function () { pageIdx = i; renderAll(); };
       strip.appendChild(item);
     });
@@ -170,15 +181,21 @@
   }
 
   /* ================= Cắt 4 góc ================= */
-  function openCrop() {
+  function openCrop(isConfirm) {
     var p = page();
     if (!p || !p.originalBlob) return;
     var url = URL.createObjectURL(p.originalBlob);
     var corners = (p.corners || Q.fullCorners()).map(function (c) { return { x: c.x, y: c.y }; });
-    var m = Q.modal('<h2>Cắt 4 góc</h2><p>Kéo 4 chấm tròn tới đúng góc giấy, hoặc bấm Tìm mép để em tự dò lại.</p>' +
+    var weak = p.needsCrop;
+    var m = Q.modal('<h2>' + (isConfirm ? 'Kiểm tra 4 góc giấy' : 'Cắt 4 góc') + '</h2><p>' +
+      (weak ? 'Em chưa dò rõ mép giấy ở trang này. Thầy cô kéo 4 chấm tròn tới đúng góc giấy giúp em nhé.'
+            : 'Kéo 4 chấm tròn tới đúng góc giấy nếu cần chỉnh lại, hoặc bấm Áp dụng để nắn thẳng.') + '</p>' +
       '<div class="crop-wrap" data-testid="crop-wrap"><img src="' + url + '" alt="Ảnh gốc">' +
-      '<svg class="crop-svg" preserveAspectRatio="none"><polygon points=""/></svg></div>' +
-      '<div class="modal-actions"><button class="btn btn-ghost" data-x="detect" data-testid="crop-detect">Tìm mép</button>' +
+      '<svg class="crop-svg" preserveAspectRatio="none"><polygon points=""/></svg>' +
+      '<div class="crop-loupe" data-testid="crop-loupe" hidden></div></div>' +
+      '<p class="crop-warn" data-testid="crop-warn" hidden>4 góc đang lệch nhiều, nắn ra sẽ méo. Thầy cô kéo lại cho gần vuông nhé.</p>' +
+      '<div class="modal-actions wrap"><button class="btn btn-ghost" data-x="detect" data-testid="crop-detect">Tìm mép</button>' +
+      '<button class="btn btn-ghost" data-x="full" data-testid="crop-full">Dùng toàn bộ ảnh</button>' +
       '<button class="btn btn-ghost" data-x="no">Hủy</button>' +
       '<button class="btn btn-primary" data-x="yes" data-testid="crop-apply">Áp dụng</button></div>',
       { onClose: function () { URL.revokeObjectURL(url); } });
@@ -192,7 +209,10 @@
       wrap.appendChild(d);
       return d;
     });
+    var loupe = wrap.querySelector('.crop-loupe');
+    var warn = m.box.querySelector('[data-testid="crop-warn"]');
     function draw() {
+      if (warn) warn.hidden = Q.quadLooksValid(corners);
       var w = wrap.clientWidth, h = wrap.clientHeight;
       poly.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
       poly.setAttribute('points', corners.map(function (c) {
@@ -215,8 +235,23 @@
           corners[i].x = Q.clamp((ev.clientX - rect.left) / rect.width, 0, 1);
           corners[i].y = Q.clamp((ev.clientY - rect.top) / rect.height, 0, 1);
           draw();
+          /* Kính lúp phóng to quanh chấm đang kéo */
+          if (loupe) {
+            var zoom = 2.4, lw = 118;
+            loupe.hidden = false;
+            loupe.style.backgroundImage = 'url("' + url + '")';
+            loupe.style.backgroundSize = (rect.width * zoom) + 'px ' + (rect.height * zoom) + 'px';
+            loupe.style.backgroundPosition =
+              (-(corners[i].x * rect.width * zoom - lw / 2)) + 'px ' +
+              (-(corners[i].y * rect.height * zoom - lw / 2)) + 'px';
+            loupe.style.left = Q.clamp(corners[i].x * rect.width - lw / 2, 0, Math.max(0, rect.width - lw)) + 'px';
+            loupe.style.top = (corners[i].y * rect.height > lw + 30
+              ? corners[i].y * rect.height - lw - 26
+              : corners[i].y * rect.height + 30) + 'px';
+          }
         };
         var up = function () {
+          if (loupe) loupe.hidden = true;
           dot.removeEventListener('pointermove', move);
           dot.removeEventListener('pointerup', up);
         };
@@ -232,6 +267,9 @@
         else Q.toast('Chưa dò rõ mép giấy, thầy cô kéo chấm thủ công giúp em nhé.', true);
       });
     };
+    m.box.querySelector('[data-x="full"]').onclick = function () {
+      corners = Q.fullCorners(); draw();
+    };
     m.box.querySelector('[data-x="no"]').onclick = function () {
       window.removeEventListener('resize', draw);
       m.close();
@@ -239,6 +277,7 @@
     m.box.querySelector('[data-x="yes"]').onclick = function () {
       window.removeEventListener('resize', draw);
       p.corners = Q.orderCorners(corners);
+      p.needsCrop = false;
       m.close();
       Q.busy('Đang nắn thẳng trang…', 50);
       Q.rewarpPage(p).then(function () {
@@ -395,7 +434,8 @@
         });
     };
     /* Chỉnh trang */
-    el('#btn-crop').onclick = openCrop;
+    el('#btn-crop').onclick = function () { openCrop(false); };
+    var cb = el('#crop-banner-btn'); if (cb) cb.onclick = function () { openCrop(false); };
     Q.$$('#intensity-seg .seg-btn').forEach(function (b) {
       b.onclick = function () {
         var p = page();

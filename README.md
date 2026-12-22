@@ -2,9 +2,17 @@
 
 Ứng dụng web quét tài liệu bằng điện thoại/máy tính: tự bắt mép giấy, nắn thẳng, lọc rõ nét và xuất PDF — chạy ngay trên trình duyệt, **xử lý hoàn toàn trên thiết bị**, không cần tài khoản, dùng được ngoại tuyến sau lần tải đầu.
 
-- **Phiên bản:** 1.1.0
+- **Phiên bản:** 1.2.0
 - **Tác giả:** Thầy Trần Hồng Quân · [aigiaoduc.io.vn](https://aigiaoduc.io.vn) · Zalo [0355213107](https://zalo.me/0355213107)
 - **Nền tảng:** Web app (PWA) — mở bằng trình duyệt, có thể "Cài đặt / Thêm vào màn hình chính" để dùng như app thật. Ưu tiên điện thoại (mobile-first), dùng tốt trên máy tính.
+
+## Mới ở v1.2.0 — sửa bắt mép giấy
+
+- Bộ dò mép viết lại: tách vùng giấy liên thông, chấm điểm tứ giác ứng viên và cổng kiểm tra góc/diện tích/biên thật. Không dò chắc thì app không vẽ khung bậy, không nắn méo — để thầy cô kéo 4 góc thủ công (có kính lúp).
+- Khung tím trên camera bám đúng vùng đang nhìn thấy, làm mượt chống rung, tự chụp chỉ khi khung ổn định.
+- Sau khi chụp/nhập 1 ảnh có màn kiểm tra 4 góc; trang nào dò yếu được đánh dấu để sửa.
+
+Ý tưởng ổn định khung và ánh xạ tọa độ camera tham khảo ở mức nguyên lý từ dự án DNScanner (github.com/daongocsac/Scanner); mã nguồn bộ dò của Quét Tài Liệu tự viết, không sao chép mã của dự án đó.
 
 ## Tính năng chính
 
@@ -66,7 +74,7 @@ Toàn bộ là file tĩnh (HTML/CSS/JS), không cần máy chủ xử lý, khôn
 
 1. Mở **GitHub Desktop** → **File → New repository…**, đặt tên repo (ví dụ `quet-tai-lieu`), chọn thư mục lưu trên máy, bấm **Create repository**.
 2. Copy **toàn bộ nội dung bên trong** thư mục `quet-tai-lieu/` vào thư mục repo vừa tạo — lưu ý copy *nội dung*, không copy cả thư mục bọc ngoài, sao cho **`index.html` nằm ở gốc repo**, cùng cấp với `sw.js`, `manifest.webmanifest`, `css/`, `js/`, `lib/`, `icons/`.
-3. Quay lại GitHub Desktop: ghi nội dung commit (ví dụ `Quét Tài Liệu v1.1.0`), bấm **Commit to main**, rồi **Publish repository** (hoặc **Push origin** nếu repo đã có trên GitHub).
+3. Quay lại GitHub Desktop: ghi nội dung commit (ví dụ `Quét Tài Liệu v1.2.0`), bấm **Commit to main**, rồi **Publish repository** (hoặc **Push origin** nếu repo đã có trên GitHub).
 4. Trên GitHub.com mở repo → **Settings → Pages** → mục *Build and deployment*: Source chọn **Deploy from a branch**, Branch chọn **main**, thư mục **/ (root)**, bấm **Save**.
 5. Chờ khoảng 1–3 phút, tải lại trang Settings → Pages sẽ hiện link dạng `https://<tên-tài-khoản>.github.io/quet-tai-lieu/`. Mở link đó trên điện thoại, cho phép quyền camera khi được hỏi.
 6. (Khuyến khích) Trong trình duyệt điện thoại chọn **Thêm vào màn hình chính / Cài đặt ứng dụng** để có icon và mở toàn màn hình như app thật.
@@ -74,7 +82,7 @@ Toàn bộ là file tĩnh (HTML/CSS/JS), không cần máy chủ xử lý, khôn
 ## Cập nhật bản mới
 
 1. Thay các file mới vào thư mục repo (ghi đè bản cũ).
-2. **Tăng số phiên bản trong `sw.js`**: sửa dòng `const VERSION = 'quet-tai-lieu-v1.1.0';` thành số mới, ví dụ `'quet-tai-lieu-v1.1.1'`. Bước này bắt buộc — không đổi VERSION, trình duyệt của người dùng có thể giữ bản cũ trong cache.
+2. **Tăng số phiên bản trong `sw.js`**: sửa dòng `const VERSION = 'quet-tai-lieu-v1.2.0';` thành số mới, ví dụ `'quet-tai-lieu-v1.2.1'`. Bước này bắt buộc — không đổi VERSION, trình duyệt của người dùng có thể giữ bản cũ trong cache.
 3. Commit + **Push** bằng GitHub Desktop, chờ GitHub Pages triển khai xong (1–3 phút).
 4. Người dùng mở lại app sẽ tự nhận bản mới: trang và mã app luôn ưu tiên tải bản mới nhất khi có mạng, cache cũ tự bị xóa. **Không ai phải xóa cache thủ công.** Nếu ai đó đang mở app sẵn, đóng mở lại một lần là xong.
 
@@ -114,4 +122,4 @@ Các thư viện trên thuộc về tác giả của chúng và được sử d�
 - **Liên hệ / góp ý:** Zalo [0355213107](https://zalo.me/0355213107) (trong app: tab **Tôi** → thẻ Tác giả, hoặc chân trang chủ).
 - **Ủng hộ cà phê:** nếu thấy ứng dụng hữu ích, thầy cô có thể mời thầy Quân một ly cà phê bằng mã QR Vietcombank trong app (tab **Tôi** → **Ủng hộ thầy Quân một ly cà phê**, hoặc nút **Ủng hộ cà phê** ở chân trang chủ). Ủng hộ hoàn toàn tự nguyện, ứng dụng không khóa tính năng nào.
 
-Phiên bản 1.1.0. Chúc thầy cô quét tài liệu nhanh, trang thẳng, file đẹp!
+Phiên bản 1.2.0. Chúc thầy cô quét tài liệu nhanh, trang thẳng, file đẹp!
