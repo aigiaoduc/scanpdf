@@ -1,0 +1,51 @@
+{
+  "background_color": "#17102b",
+  "categories": [
+    "productivity",
+    "utilities",
+    "education"
+  ],
+  "description": "Quét tài liệu bằng camera, tự bắt mép và nắn thẳng, lọc rõ nét, xuất PDF, cắt ghép tách PDF và quản lý thư viện tài liệu — xử lý ngay trên thiết bị, dùng được ngoại tuyến.",
+  "dir": "ltr",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icons/icon-maskable-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "180x180",
+      "src": "icons/apple-touch-icon.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "32x32",
+      "src": "icons/favicon-32.png",
+      "type": "image/png"
+    }
+  ],
+  "id": ".",
+  "lang": "vi",
+  "name": "Quét Tài Liệu",
+  "orientation": "portrait",
+  "scope": ".",
+  "short_name": "Quét Tài Liệu",
+  "start_url": ".",
+  "theme_color": "#17102b"
+}

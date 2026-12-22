@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17102b">
+<meta name="description" content="Quét Tài Liệu — quét giấy tờ, tự bắt mép, nắn thẳng, lọc rõ nét và xuất PDF ngay trên thiết bị. Miễn phí, không tài khoản, không gửi dữ liệu lên máy chủ.">
+<title>Quét Tài Liệu — Quét, nắn thẳng, xuất PDF</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ TRANG CHỦ ============ -->
+  <main id="view-home" class="view active" data-testid="view-home">
+    <div class="col">
+      <header class="home-head">
+        <div class="logo" aria-label="Quét Tài Liệu">
+          <span class="logo-mark" data-icon="scan"></span>
+          <span class="logo-text">Quét <em>Tài Liệu</em></span>
+        </div>
+        <p class="tagline">Quét giấy tờ · Tự nắn thẳng · Xuất PDF rõ nét<br>Ngay trên máy của thầy cô, không cần tài khoản.</p>
+      </header>
+
+      <label class="search-box">
+        <span data-icon="search"></span>
+        <input id="home-search" data-testid="home-search" type="search" placeholder="Tìm tài liệu theo tên…" autocomplete="off">
+      </label>
+
+      <section class="hero-card">
+        <svg class="hero-art" viewBox="0 0 320 190" role="img" aria-label="Minh họa khung quét tài liệu">
+          <defs>
+            <linearGradient id="hg1" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#d946ef"/>
+            </linearGradient>
+            <linearGradient id="hg2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#a78bfa" stop-opacity=".0"/>
+              <stop offset=".5" stop-color="#a78bfa" stop-opacity=".35"/>
+              <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <g transform="rotate(-4 160 95)">
+            <rect x="92" y="26" width="136" height="140" rx="8" fill="#241a45" stroke="#4c3a8a"/>
+            <rect x="108" y="46" width="72" height="10" rx="5" fill="#c4b5fd"/>
+            <rect x="108" y="68" width="104" height="7" rx="3.5" fill="#5b4a9e"/>
+            <rect x="108" y="84" width="104" height="7" rx="3.5" fill="#5b4a9e"/>
+            <rect x="108" y="100" width="84" height="7" rx="3.5" fill="#5b4a9e"/>
+            <rect x="108" y="122" width="46" height="26" rx="5" fill="none" stroke="#8b5cf6" stroke-width="2"/>
+            <path d="M116 140l10-10 8 7 6-5 6 8z" fill="#8b5cf6" opacity=".7"/>
+            <rect x="164" y="126" width="48" height="7" rx="3.5" fill="#5b4a9e"/>
+            <rect x="164" y="140" width="36" height="7" rx="3.5" fill="#5b4a9e"/>
+          </g>
+          <rect x="70" y="58" width="180" height="52" fill="url(#hg2)"/>
+          <line x1="70" y1="84" x2="250" y2="84" stroke="url(#hg1)" stroke-width="3" stroke-linecap="round"/>
+          <g fill="none" stroke="url(#hg1)" stroke-width="5" stroke-linecap="round">
+            <path d="M52 44V30a8 8 0 0 1 8-8h14"/>
+            <path d="M246 22h14a8 8 0 0 1 8 8v14"/>
+            <path d="M268 146v14a8 8 0 0 1-8 8h-14"/>
+            <path d="M74 168H60a8 8 0 0 1-8-8v-14"/>
+          </g>
+          <circle cx="160" cy="84" r="5" fill="#e9d5ff"/>
+        </svg>
+        <button class="btn btn-primary btn-big" id="btn-scan-now" data-testid="btn-scan-now">
+          <span data-icon="camera"></span> Quét ngay
+        </button>
+        <div class="hero-sub">
+          <button class="chip-btn" id="btn-home-import-img" data-testid="btn-home-import-img"><span data-icon="image"></span> Nhập ảnh</button>
+          <button class="chip-btn" id="btn-home-paste" data-testid="btn-home-paste"><span data-icon="clipboard"></span> Dán ảnh</button>
+          <button class="chip-btn" id="btn-home-import-file" data-testid="btn-home-import-file"><span data-icon="file"></span> Nhập tập tin</button>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="sec-title">Công cụ nhanh</h2>
+        <div class="quick-grid">
+          <button class="quick-card" id="quick-merge" data-testid="quick-merge"><span class="qc-ic" data-icon="merge"></span><span>Ghép PDF</span><small>Nối nhiều tệp thành một</small></button>
+          <button class="quick-card" id="quick-split" data-testid="quick-split"><span class="qc-ic" data-icon="split"></span><span>Tách PDF</span><small>Lấy trang cần dùng</small></button>
+          <button class="quick-card" id="quick-img2pdf" data-testid="quick-img2pdf"><span class="qc-ic" data-icon="images"></span><span>Ảnh sang PDF</span><small>Nhiều ảnh thành một tệp</small></button>
+          <button class="quick-card" id="quick-paste" data-testid="quick-paste"><span class="qc-ic" data-icon="clipboard"></span><span>Dán ảnh</span><small>Từ bộ nhớ tạm</small></button>
+        </div>
+      </section>
+
+      <section>
+        <div class="sec-row">
+          <h2 class="sec-title">Gần đây</h2>
+          <button class="link-btn" id="home-see-all" data-testid="home-see-all">Xem tất cả</button>
+        </div>
+        <div id="recent-list" data-testid="recent-list" class="doc-list"></div>
+        <div id="recent-empty" class="empty-box" hidden>
+          <span data-icon="doc"></span>
+          <p>Chưa có tài liệu nào.<br>Bấm <strong>Quét ngay</strong> hoặc kéo thả ảnh, PDF vào trang này để bắt đầu.</p>
+        </div>
+      </section>
+
+      <footer class="credit author-foot">
+        <span>Tác giả: <strong>Trần Hồng Quân</strong> · Zalo <a href="https://zalo.me/0355213107" target="_blank" rel="noopener" data-testid="home-zalo-link">0355213107</a></span>
+        <button class="coffee-chip" data-coffee data-testid="home-coffee"><img src="assets/icon-coffee.webp" alt=""> Ủng hộ cà phê</button>
+      </footer>
+    </div>
+  </main>
+
+  <!-- ============ THƯ VIỆN ============ -->
+  <main id="view-docs" class="view" data-testid="view-docs">
+    <div class="col">
+      <header class="page-head">
+        <h1>Tất cả tài liệu</h1>
+        <span id="save-state" data-testid="save-state" class="save-state">Đã lưu trên máy này</span>
+      </header>
+      <label class="search-box">
+        <span data-icon="search"></span>
+        <input id="lib-search" data-testid="lib-search" type="search" placeholder="Tìm theo tên tài liệu…" autocomplete="off">
+      </label>
+      <div class="lib-toolbar">
+        <div id="folder-chips" data-testid="folder-chips" class="folder-chips"></div>
+      </div>
+      <div class="lib-toolbar row-between">
+        <label class="select-wrap">Sắp xếp
+          <select id="lib-sort" data-testid="lib-sort">
+            <option value="new">Mới nhất</option>
+            <option value="old">Cũ nhất</option>
+            <option value="name">Tên A–Z</option>
+            <option value="pages">Nhiều trang nhất</option>
+          </select>
+        </label>
+        <div class="seg" role="group" aria-label="Kiểu hiển thị">
+          <button id="lib-grid-btn" data-testid="lib-grid-btn" class="seg-btn active" title="Dạng lưới"><span data-icon="grid"></span></button>
+          <button id="lib-list-btn" data-testid="lib-list-btn" class="seg-btn" title="Dạng danh sách"><span data-icon="list"></span></button>
+        </div>
+      </div>
+      <div id="lib-list" data-testid="lib-list" class="doc-grid"></div>
+      <div id="lib-empty" class="empty-box" hidden>
+        <span data-icon="folder"></span>
+        <p id="lib-empty-text">Chưa có tài liệu nào ở đây.</p>
+      </div>
+      <footer class="credit">Miễn phí · Thầy Trần Hồng Quân · aigiaoduc.io.vn</footer>
+    </div>
+  </main>
+
+  <!-- ============ CÔNG CỤ ============ -->
+  <main id="view-tools" class="view" data-testid="view-tools">
+    <div class="col">
+      <header class="page-head"><h1>Công cụ</h1></header>
+
+      <h2 class="sec-title">Quét</h2>
+      <div class="tool-group">
+        <button class="tool-row" id="tool-scan" data-testid="tool-scan"><span class="tr-ic" data-icon="camera"></span><span class="tr-tx"><strong>Quét tài liệu</strong><small>Chụp giấy tờ, tự nắn thẳng</small></span><span data-icon="chev"></span></button>
+      </div>
+
+      <h2 class="sec-title">Nhập</h2>
+      <div class="tool-group">
+        <button class="tool-row" id="tool-paste" data-testid="tool-paste"><span class="tr-ic" data-icon="clipboard"></span><span class="tr-tx"><strong>Dán ảnh</strong><small>Dán từ bộ nhớ tạm (Ctrl/Cmd + V)</small></span><span data-icon="chev"></span></button>
+        <button class="tool-row" id="tool-import-img" data-testid="tool-import-img"><span class="tr-ic" data-icon="image"></span><span class="tr-tx"><strong>Nhập ảnh</strong><small>Chọn một hoặc nhiều ảnh</small></span><span data-icon="chev"></span></button>
+        <button class="tool-row" id="tool-import-file" data-testid="tool-import-file"><span class="tr-ic" data-icon="file"></span><span class="tr-tx"><strong>Nhập tập tin</strong><small>PDF, Word, Excel, PowerPoint</small></span><span data-icon="chev"></span></button>
+      </div>
+
+      <h2 class="sec-title">PDF</h2>
+      <div class="tool-group">
+        <button class="tool-row" id="tool-pdf" data-testid="tool-pdf"><span class="tr-ic" data-icon="merge"></span><span class="tr-tx"><strong>Công cụ PDF</strong><small>Ghép, tách, lấy trang, sắp xếp</small></span><span data-icon="chev"></span></button>
+      </div>
+
+      <p class="note-box">Mọi xử lý diễn ra ngay trên thiết bị của thầy cô. Tài liệu không được gửi lên máy chủ nào.</p>
+      <footer class="credit">Miễn phí · Thầy Trần Hồng Quân · aigiaoduc.io.vn</footer>
+    </div>
+  </main>
+
+  <!-- ============ TÔI ============ -->
+  <main id="view-me" class="view" data-testid="view-me">
+    <div class="col">
+      <header class="page-head"><h1>Tôi</h1></header>
+
+      <section class="me-card">
+        <div class="me-stats">
+          <div><strong id="stat-docs" data-testid="stat-docs">0</strong><small>Tài liệu</small></div>
+          <div><strong id="stat-folders" data-testid="stat-folders">0</strong><small>Thư mục</small></div>
+          <div><strong id="stat-size" data-testid="stat-size">0 KB</strong><small>Dung lượng</small></div>
+        </div>
+        <button class="btn btn-ghost btn-block" id="me-manage" data-testid="me-manage"><span data-icon="folder"></span> Quản lý tài liệu</button>
+      </section>
+
+      <h2 class="sec-title">Tác giả</h2>
+      <section class="author-card" data-testid="author-card">
+        <div class="author-main">
+          <img class="author-coffee" src="assets/icon-coffee.webp" alt="Ly cà phê bốc khói">
+          <div class="author-tx">
+            <strong>Thầy Trần Hồng Quân</strong>
+            <p>Giáo viên chia sẻ công cụ miễn phí cho thầy cô. Cần hỗ trợ hoặc góp ý, thầy cô nhắn Zalo cho em nhé!</p>
+          </div>
+        </div>
+        <div class="author-actions">
+          <a class="btn btn-zalo" href="https://zalo.me/0355213107" target="_blank" rel="noopener" data-testid="author-zalo-link"><span data-icon="chat"></span> Zalo 0355213107</a>
+          <button class="btn btn-ghost" data-copy-zalo data-testid="author-copy-zalo"><span data-icon="copy"></span> Sao chép số</button>
+        </div>
+        <button class="btn btn-coffee btn-block" data-coffee data-testid="author-coffee"><span data-icon="heart"></span> Ủng hộ thầy Quân một ly cà phê</button>
+      </section>
+
+      <h2 class="sec-title">Cài đặt</h2>
+      <div class="tool-group">
+        <div class="tool-row static">
+          <span class="tr-ic" data-icon="camera"></span>
+          <span class="tr-tx"><strong>Camera độ phân giải cao</strong><small>Ảnh nét hơn, tệp nặng hơn</small></span>
+          <button class="switch" id="set-hires" data-testid="set-hires" role="switch" aria-checked="true"><span></span></button>
+        </div>
+      </div>
+
+      <h2 class="sec-title">Ngoại tuyến</h2>
+      <div class="tool-group">
+        <div class="tool-row static col-row">
+          <div class="row-line">
+            <span class="tr-ic" data-icon="offline"></span>
+            <span class="tr-tx"><strong>Dùng ngoại tuyến</strong><small id="offline-status" data-testid="offline-status">Tải sẵn ứng dụng về máy để dùng khi không có mạng.</small></span>
+          </div>
+          <button class="btn btn-primary btn-block" id="btn-offline" data-testid="btn-offline">Tải về để dùng ngoại tuyến</button>
+        </div>
+
+      <section class="me-card about">
+        <div class="logo small"><span class="logo-mark" data-icon="scan"></span><span class="logo-text">Quét <em>Tài Liệu</em></span></div>
+        <p>Phiên bản <span id="app-version">1.1.0</span></p>
+        <p>Xử lý trên thiết bị · Không tài khoản · Không quảng cáo · Không gửi dữ liệu lên máy chủ</p>
+        <p class="credit">Miễn phí · Thầy Trần Hồng Quân · <a href="https://aigiaoduc.io.vn" target="_blank" rel="noopener">aigiaoduc.io.vn</a></p>
+      </section>
+    </div>
+  </main>
+
+  <!-- ============ TRÌNH CHỈNH ============ -->
+  <main id="view-editor" class="view overlay-view" data-testid="view-editor">
+    <header class="editor-head">
+      <button class="icon-btn" id="ed-back" data-testid="ed-back" title="Quay lại"><span data-icon="back"></span></button>
+      <input id="ed-name" data-testid="ed-name" class="ed-name" type="text" aria-label="Tên tài liệu">
+      <button class="icon-btn" id="ed-move" data-testid="ed-move" title="Chuyển thư mục"><span data-icon="folder"></span></button>
+      <button class="btn btn-primary btn-sm" id="ed-quick-pdf" data-testid="ed-quick-pdf">Lưu PDF nhanh</button>
+    </header>
+    <div class="editor-body">
+      <section class="editor-stage">
+        <div class="stage-tools">
+          <span id="ed-page-label" data-testid="ed-page-label" class="page-label">Trang 1/1</span>
+          <span class="spacer"></span>
+          <button class="chip-btn" id="ed-compare" data-testid="ed-compare"><span data-icon="eye"></span> So với ảnh gốc</button>
+          <button class="chip-btn" id="ed-zoom" data-testid="ed-zoom"><span data-icon="zoom"></span> Phóng to</button>
+        </div>
+        <div class="stage-img-wrap" id="stage-wrap">
+          <img id="ed-img" data-testid="ed-img" alt="Trang tài liệu đang chỉnh">
+          <div id="ed-img-loading" class="img-loading" hidden>Đang tải…</div>
+        </div>
+        <div class="thumb-strip-wrap">
+          <div id="thumb-strip" data-testid="thumb-strip" class="thumb-strip"></div>
+          <div class="page-actions">
+            <button class="chip-btn" id="page-up" data-testid="page-up"><span data-icon="up"></span> Đưa lên</button>
+            <button class="chip-btn" id="page-down" data-testid="page-down"><span data-icon="down"></span> Đưa xuống</button>
+            <button class="chip-btn danger" id="page-del" data-testid="page-del"><span data-icon="trash"></span> Xóa trang</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="editor-panel">
+        <nav class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="edit" data-testid="tab-edit">Chỉnh trang</button>
+          <button class="tab-btn" data-tab="export" data-testid="tab-export">Xuất tệp</button>
+        </nav>
+
+        <div id="panel-edit" class="tab-panel active">
+          <div class="panel-sec">
+            <button class="btn btn-ghost btn-block" id="btn-crop" data-testid="btn-crop"><span data-icon="crop"></span> Cắt 4 góc</button>
+          </div>
+          <div class="panel-sec">
+            <h3>Bộ màu</h3>
+            <div id="filter-grid" data-testid="filter-grid" class="filter-grid"></div>
+            <div class="row-line mt">
+              <span class="field-label">Cường độ</span>
+              <div class="seg" id="intensity-seg" data-testid="intensity-seg">
+                <button class="seg-btn" data-intensity="light">Nhẹ</button>
+                <button class="seg-btn active" data-intensity="medium">Vừa</button>
+                <button class="seg-btn" data-intensity="strong">Mạnh</button>
+              </div>
+            </div>
+            <button class="link-btn mt" id="filter-all" data-testid="filter-all">Áp dụng bộ màu cho tất cả trang</button>
+          </div>
+          <div class="panel-sec">
+            <h3>Khổ giấy</h3>
+            <div class="seg wrap" id="paper-seg" data-testid="paper-seg">
+              <button class="seg-btn" data-paper="a4">A4</button>
+              <button class="seg-btn" data-paper="letter">Letter</button>
+              <button class="seg-btn" data-paper="keep">Giữ tỷ lệ</button>
+              <button class="seg-btn" data-paper="custom">Tùy chỉnh</button>
+            </div>
+            <div class="row-line mt" id="paper-custom" hidden>
+              <label class="num-field">Rộng (mm)<input id="paper-w" data-testid="paper-w" type="number" min="30" max="1000" step="1"></label>
+              <label class="num-field">Cao (mm)<input id="paper-h" data-testid="paper-h" type="number" min="30" max="1000" step="1"></label>
+              <button class="btn btn-ghost btn-sm" id="paper-apply" data-testid="paper-apply">Áp dụng</button>
+            </div>
+          </div>
+          <div class="panel-sec">
+            <button class="btn btn-ghost btn-block" id="btn-rotate" data-testid="btn-rotate"><span data-icon="rotate"></span> Xoay 90°</button>
+          </div>
+        </div>
+
+        <div id="panel-export" class="tab-panel">
+          <div class="panel-sec">
+            <h3>Xuất thành tệp</h3>
+            <button class="export-card" id="btn-export-pdf" data-testid="btn-export-pdf">
+              <span class="tr-ic" data-icon="pdf"></span>
+              <span class="tr-tx"><strong>Xuất PDF</strong><small>Giữ nguyên ảnh trang đã chỉnh, rõ nét để in và gửi</small></span>
+            </button>
+            <div class="progress-wrap" id="export-progress-wrap" hidden>
+              <div class="progress-bar"><div id="export-progress" data-testid="export-progress"></div></div>
+              <span id="export-progress-text" data-testid="export-progress-text">Đang chuẩn bị…</span>
+            </div>
+          </div>
+          <div class="panel-sec">
+            <h3>Khổ giấy khi xuất</h3>
+            <div class="seg wrap" id="export-paper-seg" data-testid="export-paper-seg">
+              <button class="seg-btn active" data-epaper="page">Theo từng trang</button>
+              <button class="seg-btn" data-epaper="a4">A4</button>
+              <button class="seg-btn" data-epaper="letter">Letter</button>
+              <button class="seg-btn" data-epaper="keep">Giữ tỷ lệ</button>
+              <button class="seg-btn" data-epaper="custom">Tùy chỉnh</button>
+            </div>
+            <div class="row-line mt" id="export-paper-custom" hidden>
+              <label class="num-field">Rộng (mm)<input id="epaper-w" data-testid="epaper-w" type="number" min="30" max="1000" value="210"></label>
+              <label class="num-field">Cao (mm)<input id="epaper-h" data-testid="epaper-h" type="number" min="30" max="1000" value="297"></label>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <nav class="editor-bar">
+      <button data-testid="edbar-add" id="edbar-add"><span data-icon="plus"></span>Thêm</button>
+      <button data-testid="edbar-paste" id="edbar-paste"><span data-icon="clipboard"></span>Dán ảnh</button>
+      <button data-testid="edbar-edit" id="edbar-edit"><span data-icon="crop"></span>Sửa</button>
+      <button data-testid="edbar-export" id="edbar-export"><span data-icon="share"></span>Xuất tệp</button>
+    </nav>
+  </main>
+
+  <!-- ============ CAMERA ============ -->
+  <main id="view-camera" class="view overlay-view camera-view" data-testid="view-camera">
+    <div class="camera-stage">
+      <video id="cam-video" data-testid="cam-video" playsinline muted autoplay></video>
+      <div class="cam-guide" id="cam-guide" aria-hidden="true">
+        <span class="cg tl"></span><span class="cg tr"></span><span class="cg bl"></span><span class="cg br"></span>
+      </div>
+      <svg id="cam-quad" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon id="cam-quad-poly" points="" /></svg>
+      <div class="cam-top">
+        <button class="icon-btn dark" id="cam-close" data-testid="cam-close" title="Đóng"><span data-icon="close"></span></button>
+        <p class="cam-hint" id="cam-hint" data-testid="cam-hint">Đưa giấy vào khung, giữ máy thẳng và đủ sáng</p>
+        <button class="icon-btn dark" id="cam-torch" data-testid="cam-torch" title="Đèn flash" hidden><span data-icon="torch"></span></button>
+      </div>
+      <div class="cam-error" id="cam-error" data-testid="cam-error" hidden>
+        <span data-icon="camera"></span>
+        <p id="cam-error-text">Không mở được camera.</p>
+        <button class="btn btn-primary" id="cam-error-import" data-testid="cam-error-import">Nhập ảnh thay thế</button>
+      </div>
+      <div class="cam-batch-count" id="cam-batch-count" data-testid="cam-batch-count" hidden>Đã chụp 0 trang</div>
+    </div>
+    <div class="camera-controls">
+      <div class="cam-row">
+        <button class="cam-side" id="cam-native" data-testid="cam-native"><span data-icon="image"></span><small>Camera máy</small></button>
+        <button class="shutter" id="cam-shutter" data-testid="cam-shutter" aria-label="Chụp"><span></span></button>
+        <button class="cam-side" id="cam-done" data-testid="cam-done" hidden><span data-icon="check"></span><small>Xong</small></button>
+        <span class="cam-side placeholder" id="cam-done-ph"></span>
+      </div>
+      <div class="cam-row toggles">
+        <label class="check-row light"><input type="checkbox" id="cam-batch" data-testid="cam-batch"><span>Hàng loạt</span></label>
+        <label class="check-row light"><input type="checkbox" id="cam-auto" data-testid="cam-auto"><span>Tự chụp khi thấy giấy</span></label>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============ CÔNG CỤ PDF ============ -->
+  <main id="view-pdftools" class="view overlay-view" data-testid="view-pdftools">
+    <header class="editor-head">
+      <button class="icon-btn" id="pt-back" data-testid="pt-back" title="Quay lại"><span data-icon="back"></span></button>
+      <h1 class="head-title">Công cụ PDF</h1>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost btn-sm" id="pt-undo" data-testid="pt-undo" disabled><span data-icon="undo"></span> Hoàn tác</button>
+    </header>
+    <div class="col wide">
+      <div class="row-line wrap">
+        <button class="btn btn-primary" id="pt-add-file" data-testid="pt-add-file"><span data-icon="plus"></span> Thêm PDF từ máy</button>
+        <button class="btn btn-ghost" id="pt-add-doc" data-testid="pt-add-doc"><span data-icon="folder"></span> Thêm từ hồ sơ đã lưu</button>
+        <span class="hint" id="pt-summary" data-testid="pt-summary">Chưa có tệp nào.</span>
+      </div>
+
+      <nav class="tabs mt" role="tablist">
+        <button class="tab-btn active" data-pttab="pages" data-testid="pttab-pages">Trang</button>
+        <button class="tab-btn" data-pttab="files" data-testid="pttab-files">Tệp</button>
+      </nav>
+      <div id="pt-pages" data-testid="pt-pages" class="pt-pages"></div>
+      <div id="pt-files" data-testid="pt-files" class="pt-files" hidden></div>
+      <div id="pt-empty" class="empty-box">
+        <span data-icon="merge"></span>
+        <p>Thêm một hoặc nhiều tệp PDF để ghép, tách, lấy trang hoặc sắp xếp lại.</p>
+      </div>
+
+      <section class="panel-sec card-sec" id="pt-actions" hidden>
+        <h3>Trang đã chọn: <span id="pt-sel-count" data-testid="pt-sel-count">0</span></h3>
+        <div class="row-line wrap">
+          <button class="chip-btn" id="pt-sel-all" data-testid="pt-sel-all">Chọn tất cả</button>
+          <button class="chip-btn" id="pt-sel-none" data-testid="pt-sel-none">Bỏ chọn</button>
+          <button class="chip-btn" id="pt-move-up" data-testid="pt-move-up"><span data-icon="up"></span> Lên</button>
+          <button class="chip-btn" id="pt-move-down" data-testid="pt-move-down"><span data-icon="down"></span> Xuống</button>
+          <button class="chip-btn" id="pt-rotate" data-testid="pt-rotate"><span data-icon="rotate"></span> Xoay 90°</button>
+          <button class="chip-btn danger" id="pt-remove" data-testid="pt-remove"><span data-icon="trash"></span> Bỏ trang</button>
+        </div>
+        <p class="hint">Kéo thả thẻ trang để sắp xếp nhanh (trên máy tính).</p>
+      </section>
+
+      <section class="panel-sec card-sec" id="pt-export" hidden>
+        <h3>Xuất kết quả</h3>
+        <label class="field-label" for="pt-name">Tên tệp</label>
+        <input id="pt-name" data-testid="pt-name" class="text-input" type="text" value="tai-lieu-pdf">
+        <div class="export-grid mt">
+          <button class="btn btn-primary" id="pt-merge" data-testid="pt-merge">Ghép thành một PDF</button>
+          <div class="sub-box">
+            <label class="field-label" for="pt-range">Lấy trang theo dải (vd: 1, 3-5, 8)</label>
+            <div class="row-line">
+              <input id="pt-range" data-testid="pt-range" class="text-input grow" type="text" placeholder="1, 3-5, 8">
+              <button class="btn btn-ghost" id="pt-extract" data-testid="pt-extract">Lấy trang</button>
+            </div>
+          </div>
+          <div class="sub-box">
+            <label class="field-label" for="pt-group">Tách theo nhóm (số trang mỗi tệp)</label>
+            <div class="row-line">
+              <input id="pt-group" data-testid="pt-group" class="text-input grow" type="number" min="1" value="2">
+              <button class="btn btn-ghost" id="pt-split-group" data-testid="pt-split-group">Tách nhóm</button>
+            </div>
+          </div>
+          <button class="btn btn-ghost" id="pt-split-each" data-testid="pt-split-each">Tách mỗi trang một tệp</button>
+        </div>
+        <div class="progress-wrap" id="pt-progress-wrap" hidden>
+          <div class="progress-bar"><div id="pt-progress"></div></div>
+          <span id="pt-progress-text">Đang xử lý…</span>
+        </div>
+        <div id="pt-results" data-testid="pt-results"></div>
+      </section>
+      <footer class="credit">Miễn phí · Thầy Trần Hồng Quân · aigiaoduc.io.vn</footer>
+    </div>
+  </main>
+
+  <!-- Thanh điều hướng dưới -->
+  <nav id="bottom-nav" data-testid="bottom-nav">
+    <button class="nav-btn active" data-nav="home" data-testid="nav-home"><span data-icon="home"></span>Trang chủ</button>
+    <button class="nav-btn" data-nav="docs" data-testid="nav-docs"><span data-icon="folder"></span>Tất cả tài liệu</button>
+    <button class="nav-btn nav-scan" id="nav-scan" data-testid="nav-scan" aria-label="Quét ngay"><span class="nav-scan-ic" data-icon="scan"></span></button>
+    <button class="nav-btn" data-nav="tools" data-testid="nav-tools"><span data-icon="tools"></span>Công cụ</button>
+    <button class="nav-btn" data-nav="me" data-testid="nav-me"><span data-icon="user"></span>Tôi</button>
+  </nav>
+
+  <!-- Lớp kéo thả -->
+  <div id="drop-overlay" data-testid="drop-overlay" hidden>
+    <div class="drop-box"><span data-icon="download"></span><p>Thả ảnh hoặc tập tin vào đây để nhập</p></div>
+  </div>
+
+  <!-- Tiến trình toàn cục -->
+  <div id="busy" data-testid="busy" hidden>
+    <div class="busy-box">
+      <div class="spinner"></div>
+      <p id="busy-text">Đang xử lý…</p>
+      <div class="progress-bar"><div id="busy-progress"></div></div>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+
+  <!-- Input ẩn -->
+  <input type="file" id="input-image" data-testid="input-image" accept="image/*" multiple hidden>
+  <input type="file" id="input-file" data-testid="input-file" accept=".pdf,.docx,.xlsx,.xls,.pptx,image/*" multiple hidden>
+  <input type="file" id="input-camera" data-testid="input-camera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="input-pdf" data-testid="input-pdf" accept="application/pdf,.pdf" multiple hidden>
+</div>
+
+<script src="lib/pdf.min.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script src="lib/mammoth.browser.min.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/util.js"></script>
+<script src="js/db.js"></script>
+<script src="js/image.js"></script>
+<script src="js/export.js"></script>
+<script src="js/import.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/pdftools.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

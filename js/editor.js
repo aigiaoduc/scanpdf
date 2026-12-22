@@ -1,0 +1,457 @@
+/* Quét Tài Liệu — trình chỉnh tài liệu: trang, bộ màu, xuất PDF */
+(function () {
+  'use strict';
+  var Q = window.Q;
+  var doc = null, pageIdx = 0, tab = 'edit';
+  var exportPaper = { type: 'page', wMm: 210, hMm: 297 };
+  var stageUrl = null, thumbUrls = [], previewCache = {};
+  var saveChain = Promise.resolve();
+
+  function el(id) { return Q.$(id); }
+  function page() { return doc && doc.pages[pageIdx]; }
+
+  Q.currentDoc = function () { return doc; };
+
+  Q.openEditor = function (docId, openTab) {
+    return Q.db.getDoc(docId).then(function (found) {
+      if (!found) { Q.toast('Không tìm thấy tài liệu này.', true); return; }
+      doc = found;
+      pageIdx = 0;
+      el('#ed-name').value = doc.name || '';
+      Q.showView('editor');
+      setTab(openTab || 'edit');
+      renderAll();
+    }).catch(function (err) {
+      Q.toast(Q.friendlyError(err, 'Không mở được tài liệu.'), true);
+    });
+  };
+  /* Mở thẳng từ đối tượng đã có trong bộ nhớ (sau khi nhập) */
+  Q.openEditorDoc = function (d, openTab) {
+    doc = d; pageIdx = 0;
+    el('#ed-name').value = doc.name || '';
+    Q.showView('editor');
+    setTab(openTab || 'edit');
+    renderAll();
+  };
+
+  function save() {
+    if (!doc) return Promise.resolve();
+    var target = doc;
+    saveChain = saveChain.then(function () {
+      return Q.refreshDocThumb(target).then(function () {
+        return Q.persistDoc(target);
+      }).then(function () { if (Q.refreshLibrary) Q.refreshLibrary(); });
+    }).catch(function () { /* lỗi đã báo qua toast trong persistDoc */ });
+    return saveChain;
+  }
+  Q.saveCurrentDoc = save;
+
+  function setTab(name) {
+    if (name !== 'export') name = 'edit'; /* tab cũ của bản trước -> về Chỉnh trang */
+    tab = name;
+    Q.$$('#view-editor .tabs .tab-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.tab === name);
+    });
+    ['edit', 'export'].forEach(function (t) {
+      el('#panel-' + t).classList.toggle('active', t === name);
+    });
+  }
+
+  /* ================= Hiển thị ================= */
+  function renderAll() {
+    renderStage();
+    renderThumbs();
+    renderEditPanel();
+  }
+  function renderStage() {
+    var p = page();
+    el('#ed-page-label').textContent = doc && doc.pages.length
+      ? 'Trang ' + (pageIdx + 1) + '/' + doc.pages.length : 'Chưa có trang';
+    var img = el('#ed-img');
+    if (!p) { img.removeAttribute('src'); return; }
+    var blob = p.processedBlob || p.warpedBlob || p.originalBlob;
+    if (stageUrl) URL.revokeObjectURL(stageUrl);
+    stageUrl = URL.createObjectURL(blob);
+    img.src = stageUrl;
+  }
+  function renderThumbs() {
+    thumbUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+    thumbUrls = [];
+    var strip = el('#thumb-strip');
+    strip.innerHTML = '';
+    (doc ? doc.pages : []).forEach(function (p, i) {
+      var item = document.createElement('button');
+      item.className = 'thumb-item' + (i === pageIdx ? ' active' : '');
+      item.dataset.testid = 'thumb-page-' + (i + 1);
+      var url = URL.createObjectURL(p.processedBlob || p.warpedBlob || p.originalBlob);
+      thumbUrls.push(url);
+      item.innerHTML = '<img src="' + url + '" alt="Trang ' + (i + 1) + '"><small>' + (i + 1) + '</small>';
+      item.onclick = function () { pageIdx = i; renderAll(); };
+      strip.appendChild(item);
+    });
+    var add = document.createElement('button');
+    add.className = 'thumb-add';
+    add.dataset.testid = 'thumb-add';
+    add.title = 'Thêm trang';
+    add.innerHTML = Q.icon('plus');
+    add.onclick = addPageMenu;
+    strip.appendChild(add);
+    el('#page-up').disabled = pageIdx <= 0;
+    el('#page-down').disabled = !doc || pageIdx >= doc.pages.length - 1;
+    el('#page-del').disabled = !doc || doc.pages.length <= 1;
+  }
+
+  function renderEditPanel() {
+    var p = page();
+    if (!p) return;
+    Q.$$('#intensity-seg .seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.intensity === p.intensity);
+    });
+    Q.$$('#paper-seg .seg-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.paper === (p.paper && p.paper.type));
+    });
+    el('#paper-custom').hidden = !(p.paper && p.paper.type === 'custom');
+    if (p.paper) {
+      el('#paper-w').value = p.paper.wMm || 210;
+      el('#paper-h').value = p.paper.hMm || 297;
+    }
+    renderFilterGrid(p);
+  }
+  function renderFilterGrid(p) {
+    var grid = el('#filter-grid');
+    grid.innerHTML = Q.FILTERS.map(function (f) {
+      return '<button class="filter-item' + (f.id === p.filter ? ' active' : '') + '" data-filter="' + f.id +
+        '" data-testid="filter-' + f.id + '"><img alt="' + f.label + '"><span>' + f.label + '</span></button>';
+    }).join('');
+    Q.$$('.filter-item', grid).forEach(function (btn) {
+      btn.onclick = function () { setFilter(btn.dataset.filter, false); };
+    });
+    /* Ảnh xem trước thật: render từng bộ màu trên bản thu nhỏ của trang */
+    var key = p.id + ':' + (p.warpedBlob ? p.warpedBlob.size : 0) + ':' + p.rotation;
+    var apply = function (previews) {
+      Q.$$('.filter-item', grid).forEach(function (btn) {
+        var img = btn.querySelector('img');
+        if (previews[btn.dataset.filter]) img.src = previews[btn.dataset.filter];
+      });
+    };
+    if (previewCache[key]) { apply(previewCache[key]); return; }
+    Q.loadImage(p.warpedBlob || p.originalBlob).then(function (img) {
+      var k = Math.min(1, 240 / img.naturalWidth);
+      var base = Q.mkCanvas(img.naturalWidth * k, img.naturalHeight * k);
+      base.getContext('2d').drawImage(img, 0, 0, base.width, base.height);
+      Q.releaseImage(img);
+      var rotated = Q.rotateCanvas(base, p.rotation);
+      var previews = {};
+      Q.FILTERS.forEach(function (f) {
+        previews[f.id] = Q.filterCanvas(rotated, f.id, p.intensity).toDataURL('image/jpeg', 0.72);
+      });
+      previewCache = {}; previewCache[key] = previews;
+      if (page() === p) apply(previews);
+    }).catch(function () {});
+  }
+  function setFilter(filterId, allPages) {
+    var targets = allPages ? doc.pages : [page()];
+    Q.busy('Đang áp dụng bộ màu…', 40);
+    var chain = Promise.resolve();
+    targets.forEach(function (p) {
+      chain = chain.then(function () {
+        p.filter = filterId;
+        return Q.renderPage(p);
+      });
+    });
+    return chain.then(function () {
+      Q.busy(false);
+      renderAll();
+      return save();
+    }).catch(function (err) {
+      Q.busy(false);
+      Q.toast(Q.friendlyError(err, 'Chưa áp dụng được bộ màu.'), true);
+    });
+  }
+
+  /* ================= Cắt 4 góc ================= */
+  function openCrop() {
+    var p = page();
+    if (!p || !p.originalBlob) return;
+    var url = URL.createObjectURL(p.originalBlob);
+    var corners = (p.corners || Q.fullCorners()).map(function (c) { return { x: c.x, y: c.y }; });
+    var m = Q.modal('<h2>Cắt 4 góc</h2><p>Kéo 4 chấm tròn tới đúng góc giấy, hoặc bấm Tìm mép để em tự dò lại.</p>' +
+      '<div class="crop-wrap" data-testid="crop-wrap"><img src="' + url + '" alt="Ảnh gốc">' +
+      '<svg class="crop-svg" preserveAspectRatio="none"><polygon points=""/></svg></div>' +
+      '<div class="modal-actions"><button class="btn btn-ghost" data-x="detect" data-testid="crop-detect">Tìm mép</button>' +
+      '<button class="btn btn-ghost" data-x="no">Hủy</button>' +
+      '<button class="btn btn-primary" data-x="yes" data-testid="crop-apply">Áp dụng</button></div>',
+      { onClose: function () { URL.revokeObjectURL(url); } });
+    var wrap = m.box.querySelector('.crop-wrap');
+    var img = wrap.querySelector('img');
+    var poly = wrap.querySelector('polygon');
+    var dots = corners.map(function (_, i) {
+      var d = document.createElement('div');
+      d.className = 'crop-dot';
+      d.dataset.testid = 'crop-dot-' + i;
+      wrap.appendChild(d);
+      return d;
+    });
+    function draw() {
+      var w = wrap.clientWidth, h = wrap.clientHeight;
+      poly.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      poly.setAttribute('points', corners.map(function (c) {
+        return (c.x * w).toFixed(1) + ',' + (c.y * h).toFixed(1);
+      }).join(' '));
+      dots.forEach(function (d, i) {
+        d.style.left = corners[i].x * w + 'px';
+        d.style.top = corners[i].y * h + 'px';
+      });
+    }
+    img.onload = draw;
+    setTimeout(draw, 60);
+    window.addEventListener('resize', draw);
+    dots.forEach(function (dot, i) {
+      dot.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        dot.setPointerCapture(e.pointerId);
+        var move = function (ev) {
+          var rect = wrap.getBoundingClientRect();
+          corners[i].x = Q.clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+          corners[i].y = Q.clamp((ev.clientY - rect.top) / rect.height, 0, 1);
+          draw();
+        };
+        var up = function () {
+          dot.removeEventListener('pointermove', move);
+          dot.removeEventListener('pointerup', up);
+        };
+        dot.addEventListener('pointermove', move);
+        dot.addEventListener('pointerup', up);
+      });
+    });
+    m.box.querySelector('[data-x="detect"]').onclick = function () {
+      Q.loadImage(p.originalBlob).then(function (im) {
+        var found = Q.detectCorners(im, im.naturalWidth, im.naturalHeight);
+        Q.releaseImage(im);
+        if (found) { corners = found; draw(); Q.toast('Đã tìm thấy mép giấy.'); }
+        else Q.toast('Chưa dò rõ mép giấy, thầy cô kéo chấm thủ công giúp em nhé.', true);
+      });
+    };
+    m.box.querySelector('[data-x="no"]').onclick = function () {
+      window.removeEventListener('resize', draw);
+      m.close();
+    };
+    m.box.querySelector('[data-x="yes"]').onclick = function () {
+      window.removeEventListener('resize', draw);
+      p.corners = Q.orderCorners(corners);
+      m.close();
+      Q.busy('Đang nắn thẳng trang…', 50);
+      Q.rewarpPage(p).then(function () {
+        Q.busy(false);
+        previewCache = {};
+        renderAll();
+        return save();
+      }).then(function () { Q.toast('Đã nắn lại trang theo 4 góc mới.'); })
+        .catch(function (err) {
+          Q.busy(false);
+          Q.toast(Q.friendlyError(err, 'Chưa nắn được trang.'), true);
+        });
+    };
+  }
+
+  /* ================= Thêm trang / thao tác trang ================= */
+  function addPageMenu() {
+    return Q.menu('Thêm trang', [
+      { icon: 'camera', label: 'Chụp bằng camera', value: 'camera', testid: 'add-page-camera' },
+      { icon: 'image', label: 'Nhập ảnh', value: 'image', testid: 'add-page-image' },
+      { icon: 'clipboard', label: 'Dán ảnh', value: 'paste', testid: 'add-page-paste' },
+      { icon: 'file', label: 'Nhập tập tin', value: 'file', testid: 'add-page-file' }
+    ]).then(function (choice) {
+      if (!choice) return;
+      if (choice === 'camera') Q.openCamera({ targetDoc: doc });
+      else if (choice === 'image') Q.pickImages({ targetDoc: doc });
+      else if (choice === 'paste') Q.pasteFromClipboard({ targetDoc: doc });
+      else if (choice === 'file') Q.pickFiles({ targetDoc: doc });
+    });
+  }
+  Q.addPageMenu = addPageMenu;
+
+  function movePage(dir) {
+    var j = pageIdx + dir;
+    if (!doc || j < 0 || j >= doc.pages.length) return;
+    var tmp = doc.pages[pageIdx];
+    doc.pages[pageIdx] = doc.pages[j];
+    doc.pages[j] = tmp;
+    pageIdx = j;
+    renderAll();
+    save();
+  }
+
+  /* ================= Xuất tệp ================= */
+  function exportProgress(show, text, pct) {
+    el('#export-progress-wrap').hidden = !show;
+    if (show) {
+      el('#export-progress').style.width = Q.clamp(pct || 0, 0, 100) + '%';
+      el('#export-progress-text').textContent = text + (pct != null ? ' ' + Math.round(pct) + '%' : '');
+    }
+  }
+  function currentExportPaper() {
+    if (exportPaper.type === 'custom') {
+      exportPaper.wMm = Q.clamp(+el('#epaper-w').value || 210, 30, 1000);
+      exportPaper.hMm = Q.clamp(+el('#epaper-h').value || 297, 30, 1000);
+    }
+    return exportPaper;
+  }
+  function doExport() {
+    if (!doc) return;
+    var base = Q.safeName(doc.name, 'tai-lieu');
+    exportProgress(true, 'Đang chuẩn bị…', 2);
+    Q.exportPdf(doc, {
+      paper: currentExportPaper(),
+      onProgress: function (text, pct) { exportProgress(true, text, pct); }
+    }).then(function (res) {
+      exportProgress(false);
+      Q.readyBox(res.blob, base + '.pdf', doc.pages.length + ' trang');
+    }).catch(function (err) {
+      exportProgress(false);
+      Q.toast(Q.friendlyError(err, 'Chưa xuất được tệp. Thầy cô thử lại giúp em nhé.'), true);
+    });
+  }
+  Q.exportCurrent = doExport;
+
+  /* ================= Khởi tạo sự kiện ================= */
+  Q.initEditor = function () {
+    el('#ed-back').onclick = function () {
+      save().then(function () { Q.showView('docs'); if (Q.refreshLibrary) Q.refreshLibrary(); });
+    };
+    el('#ed-name').addEventListener('change', function () {
+      if (!doc) return;
+      doc.name = this.value.trim() || doc.name;
+      this.value = doc.name;
+      save();
+    });
+    el('#ed-move').onclick = function () {
+      if (doc && Q.moveDocMenu) Q.moveDocMenu(doc).then(function () { save(); });
+    };
+    el('#ed-quick-pdf').onclick = function () {
+      if (!doc) return;
+      Q.busy('Đang tạo PDF…', 30);
+      Q.exportPdf(doc, { paper: { type: 'page' } }).then(function (res) {
+        Q.busy(false);
+        Q.readyBox(res.blob, Q.safeName(doc.name, 'tai-lieu') + '.pdf', doc.pages.length + ' trang');
+      }).catch(function (err) {
+        Q.busy(false);
+        Q.toast(Q.friendlyError(err, 'Chưa tạo được PDF.'), true);
+      });
+    };
+    Q.$$('#view-editor .tabs .tab-btn').forEach(function (b) {
+      b.onclick = function () { setTab(b.dataset.tab); };
+    });
+    /* So với ảnh gốc: giữ để xem, thả ra quay lại */
+    var compareBtn = el('#ed-compare');
+    var origUrl = null;
+    var showOrig = function () {
+      var p = page();
+      if (!p || !p.originalBlob) return;
+      if (origUrl) URL.revokeObjectURL(origUrl);
+      origUrl = URL.createObjectURL(p.originalBlob);
+      el('#ed-img').src = origUrl;
+      compareBtn.classList.add('active');
+    };
+    var showProcessed = function () {
+      renderStage();
+      compareBtn.classList.remove('active');
+    };
+    compareBtn.addEventListener('pointerdown', showOrig);
+    compareBtn.addEventListener('pointerup', showProcessed);
+    compareBtn.addEventListener('pointerleave', function () {
+      if (compareBtn.classList.contains('active')) showProcessed();
+    });
+    compareBtn.addEventListener('click', function (e) { e.preventDefault(); });
+    el('#ed-zoom').onclick = function () {
+      var p = page();
+      if (!p) return;
+      var url = URL.createObjectURL(p.processedBlob || p.warpedBlob);
+      var zoomed = false;
+      var m = Q.modal('<h2>Trang ' + (pageIdx + 1) + '</h2>' +
+        '<div class="zoom-wrap"><img src="' + url + '" alt="Trang phóng to" data-testid="zoom-img"></div>' +
+        '<p class="hint">Bấm vào ảnh để phóng to/thu nhỏ, kéo để xem các phần.</p>' +
+        '<div class="modal-actions"><button class="btn btn-primary" data-x="close">Đóng</button></div>',
+        { onClose: function () { URL.revokeObjectURL(url); } });
+      var img = m.box.querySelector('img');
+      img.onclick = function () {
+        zoomed = !zoomed;
+        img.style.width = zoomed ? '220%' : '100%';
+      };
+      m.box.querySelector('[data-x="close"]').onclick = m.close;
+    };
+    el('#page-up').onclick = function () { movePage(-1); };
+    el('#page-down').onclick = function () { movePage(1); };
+    el('#page-del').onclick = function () {
+      if (!doc || doc.pages.length <= 1) return;
+      Q.confirm('Xóa trang ' + (pageIdx + 1) + '?', 'Trang này sẽ bị xóa khỏi tài liệu.', 'Xóa trang', true)
+        .then(function (ok) {
+          if (!ok) return;
+          doc.pages.splice(pageIdx, 1);
+          pageIdx = Math.min(pageIdx, doc.pages.length - 1);
+          renderAll();
+          save();
+          Q.toast('Đã xóa trang.');
+        });
+    };
+    /* Chỉnh trang */
+    el('#btn-crop').onclick = openCrop;
+    Q.$$('#intensity-seg .seg-btn').forEach(function (b) {
+      b.onclick = function () {
+        var p = page();
+        if (!p) return;
+        p.intensity = b.dataset.intensity;
+        previewCache = {};
+        Q.renderPage(p).then(function () { renderAll(); return save(); });
+      };
+    });
+    el('#filter-all').onclick = function () {
+      var p = page();
+      if (p) setFilter(p.filter, true).then(function () { Q.toast('Đã áp dụng bộ màu cho tất cả trang.'); });
+    };
+    Q.$$('#paper-seg .seg-btn').forEach(function (b) {
+      b.onclick = function () {
+        var p = page();
+        if (!p) return;
+        p.paper = p.paper || { wMm: 210, hMm: 297 };
+        p.paper.type = b.dataset.paper;
+        renderEditPanel();
+        save();
+      };
+    });
+    el('#paper-apply').onclick = function () {
+      var p = page();
+      if (!p) return;
+      p.paper = {
+        type: 'custom',
+        wMm: Q.clamp(+el('#paper-w').value || 210, 30, 1000),
+        hMm: Q.clamp(+el('#paper-h').value || 297, 30, 1000)
+      };
+      save();
+      Q.toast('Đã đặt khổ giấy ' + p.paper.wMm + ' × ' + p.paper.hMm + ' mm cho trang này.');
+    };
+    el('#btn-rotate').onclick = function () {
+      var p = page();
+      if (!p) return;
+      p.rotation = ((p.rotation || 0) + 90) % 360;
+      previewCache = {};
+      Q.renderPage(p).then(function () { renderAll(); return save(); });
+    };
+    /* Xuất tệp */
+    Q.$$('#export-paper-seg .seg-btn').forEach(function (b) {
+      b.onclick = function () {
+        exportPaper.type = b.dataset.epaper;
+        Q.$$('#export-paper-seg .seg-btn').forEach(function (x) {
+          x.classList.toggle('active', x === b);
+        });
+        el('#export-paper-custom').hidden = exportPaper.type !== 'custom';
+      };
+    });
+    el('#btn-export-pdf').onclick = function () { doExport(); };
+    /* Thanh dưới trình chỉnh */
+    el('#edbar-add').onclick = addPageMenu;
+    el('#edbar-paste').onclick = function () { Q.pasteFromClipboard({ targetDoc: doc }); };
+    el('#edbar-edit').onclick = function () { setTab('edit'); };
+    el('#edbar-export').onclick = function () { setTab('export'); };
+  };
+})();
