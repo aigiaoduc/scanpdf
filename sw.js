@@ -4,15 +4,18 @@
  *
  * CÁCH CẬP NHẬT BẢN MỚI:
  *   1. Thay các file mới (index.html / css / js / lib ...).
- *   2. Tăng VERSION ở dòng dưới, ví dụ 'quet-tai-lieu-v1.2.0' -> 'quet-tai-lieu-v1.1.1'
+ *   2. Tăng VERSION ở dòng dưới, ví dụ 'quet-tai-lieu-v1.3.0' -> 'quet-tai-lieu-v1.3.1'
  *      (bắt buộc đổi VERSION thì trình duyệt mới coi đây là bản service worker mới,
  *       tải lại app shell và xóa cache cũ).
  *   3. Commit + push lên GitHub Pages.
- *   Người dùng mở lại app là tự nhận bản mới, KHÔNG cần xóa cache thủ công:
- *   - index.html / css / js của app: network-first (có mạng lấy bản mới ngay,
- *     mất mạng dùng bản trong cache).
- *   - lib / icons: cache-first (nặng, ít đổi) nhưng vẫn được làm mới
- *     khi VERSION đổi hoặc khi app gửi CACHE_ALL.
+ *   Người dùng KHÔNG cần xóa cache thủ công: app tự kiểm tra bản mới khi mở,
+ *   định kỳ và khi quay lại tab; có bản mới thì hiện thông báo
+ *   "Đã có phiên bản mới" với nút "Cập nhật ngay" / "Để sau". Bấm Cập nhật
+ *   ngay -> trang gửi SKIP_WAITING -> worker mới kích hoạt, xóa cache cũ,
+ *   trang tải lại một lần vào bản mới (tài liệu IndexedDB giữ nguyên).
+ *   Mã app phục vụ cache-first theo VERSION nên bản đang dùng ổn định cho
+ *   tới khi người dùng bấm cập nhật; vì vậy BẮT BUỘC tăng VERSION mỗi lần
+ *   đẩy bản mới.
  *
  * Giao tiếp với trang (postMessage):
  *   - { type: 'CACHE_ALL' }     -> tải + cache toàn bộ app shell và thư viện
@@ -21,7 +24,7 @@
  *   - { type: 'SKIP_WAITING' }  -> kích hoạt ngay bản service worker đang chờ.
  */
 
-const VERSION = 'quet-tai-lieu-v1.2.0';
+const VERSION = 'quet-tai-lieu-v1.3.0';
 const CACHE_NAME = VERSION;
 const CACHE_PREFIX = 'quet-tai-lieu-';
 
@@ -91,14 +94,12 @@ async function cacheUrls(urls) {
   return { cached, failed };
 }
 
-/* ---- Cài đặt: precache app shell + thư viện, kích hoạt ngay ---- */
+/* ---- Cài đặt: precache app shell + thư viện rồi CHỜ người dùng bấm
+ * "Cập nhật ngay" (trang gửi SKIP_WAITING). Không tự skipWaiting để app
+ * hiện thông báo cập nhật thay vì tự đổi bản giữa chừng. Lần cài đầu tiên
+ * không có worker cũ nên trình duyệt tự kích hoạt ngay. ---- */
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    (async () => {
-      await cacheUrls(PRECACHE_URLS);
-      await self.skipWaiting();
-    })()
-  );
+  event.waitUntil(cacheUrls(PRECACHE_URLS));
 });
 
 /* ---- Kích hoạt: xóa cache của các phiên bản cũ của app này, nhận quyền
@@ -155,27 +156,11 @@ self.addEventListener('message', (event) => {
 /* ---- Chiến lược fetch ----
  * Chỉ xử lý GET cùng origin; request khác origin để trình duyệt tự xử lý.
  *
- * - Điều hướng trang (navigate): network-first, offline rơi về index.html
- *   trong cache.
- * - Mã app (index.html, css/app.css, js/app.js, manifest): network-first —
- *   có mạng là thấy bản mới ngay, mất mạng dùng cache. (Đây là cách "tự cập
- *   nhật không cần xóa cache"; đánh đổi là khi online, các file nhỏ này chờ
- *   mạng một nhịp thay vì lấy cache tức thì.)
- * - Còn lại (lib/, icons, ảnh...): cache-first, thiếu
- *   mới tải mạng rồi lưu cache cho lần sau (runtime cache). Nhờ vậy mọi file
- *   js/lib phụ mà app nạp thêm trong lúc chạy cũng tự vào cache offline. */
-function isAppCode(url) {
-  const path = url.pathname;
-  if (path.includes('/lib/')) return false; // thư viện: cache-first
-  return (
-    path.endsWith('/') ||
-    path.endsWith('.html') ||
-    path.endsWith('.css') ||
-    path.endsWith('.js') ||
-    path.endsWith('.webmanifest')
-  );
-}
-
+ * Mọi tài nguyên của app: cache-first theo VERSION đang kích hoạt. Bản mới
+ * nằm ở worker "waiting" cùng cache riêng của nó; người dùng bấm
+ * "Cập nhật ngay" mới chuyển sang bản mới, nên không bao giờ trộn file
+ * cũ/mới và nút "Để sau" có ý nghĩa thật. Thiếu trong cache mới tải mạng
+ * rồi lưu cache cho lần sau (runtime cache). */
 async function networkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
   try {
@@ -212,20 +197,16 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
-        try {
-          return await networkFirst(request);
-        } catch (err) {
-          const cache = await caches.open(CACHE_NAME);
-          const fallback =
-            (await cache.match('./index.html', { ignoreSearch: true })) ||
-            (await cache.match('./', { ignoreSearch: true }));
-          if (fallback) return fallback;
-          throw err;
-        }
+        const cache = await caches.open(CACHE_NAME);
+        const cached =
+          (await cache.match('./index.html', { ignoreSearch: true })) ||
+          (await cache.match('./', { ignoreSearch: true }));
+        if (cached) return cached;
+        return networkFirst(request);
       })()
     );
     return;
   }
 
-  event.respondWith(isAppCode(url) ? networkFirst(request) : cacheFirst(request));
+  event.respondWith(cacheFirst(request));
 });

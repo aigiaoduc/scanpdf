@@ -357,3 +357,107 @@ select:focus,.text-input:focus{border-color:var(--violet)}
 .crop-loupe::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #a78bfa;border-radius:50%}
 .crop-warn{color:#fbbf24;font-weight:600}
 .modal-actions.wrap{flex-wrap:wrap}
+
+/* ============================================================
+   Trình chỉnh MỘT KHUNG HÌNH kiểu CapCut mobile:
+   header gọn / ảnh luôn nhìn thấy / thumbnail nhỏ / panel công cụ
+   cố định ngay trên thanh công cụ dưới. Trang KHÔNG cuộn dọc;
+   nội dung panel tự cuộn BÊN TRONG panel.
+   ============================================================ */
+#view-editor{padding:0;overflow:hidden}
+#view-editor.active{display:flex;flex-direction:column;height:100dvh;max-height:100dvh}
+#view-editor .editor-head{position:static;flex:none;padding:8px 12px;gap:8px}
+#view-editor .editor-head .icon-btn{width:40px;height:40px}
+#view-editor .ed-name{font-size:1rem;padding:8px}
+#ed-quick-pdf{white-space:nowrap;padding:9px 11px}
+#view-editor .editor-body{flex:1;min-height:0;width:100%;max-width:none;margin:0;display:flex;flex-direction:column}
+#view-editor .editor-stage{flex:1;min-height:0;display:flex;flex-direction:column;padding:6px 12px 2px}
+#view-editor .stage-tools{flex:none;margin-bottom:6px;min-height:28px}
+.crop-pill{display:inline-flex;align-items:center;gap:6px;background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.6);color:#fde68a;font-weight:700;font-size:.8rem;border-radius:999px;padding:4px 11px 4px 5px}
+.crop-pill-badge{width:19px;height:19px;border-radius:50%;background:#f59e0b;color:#1c1005;font-weight:900;display:grid;place-items:center;font-size:.78rem}
+#view-editor .stage-img-wrap{flex:1;min-height:0;border-radius:14px}
+#view-editor #ed-img{width:100%;height:100%;max-height:none;object-fit:contain}
+#view-editor .thumb-strip-wrap{flex:none;margin-top:6px}
+#view-editor .thumb-strip{position:relative;gap:8px;padding:3px 2px 4px;scrollbar-width:none}
+#view-editor .thumb-strip::-webkit-scrollbar{display:none}
+#view-editor .thumb-item{width:46px}
+#view-editor .thumb-item img{width:46px;height:58px;border-radius:8px}
+#view-editor .thumb-item small{display:block;line-height:1.25}
+#view-editor .thumb-add{width:46px;height:58px;border-radius:8px}
+
+/* Panel công cụ: chiều cao cố định, tự cuộn bên trong */
+.editor-panel-wrap{flex:none;background:rgba(22,14,46,.72);border-top:1px solid var(--line)}
+.edpanel{height:212px;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px calc(12px + env(safe-area-inset-bottom));animation:edpanel-in .18s ease}
+@keyframes edpanel-in{from{transform:translateY(14px);opacity:.4}to{transform:none;opacity:1}}
+.edpanel-note{color:var(--muted);font-size:.83rem;margin:10px 0 0}
+.edpanel-note strong{color:#fbbf24}
+.ed-btn-row{display:flex;gap:9px;margin-top:10px}
+.ed-btn-row .btn{flex:1;padding:12px 8px}
+.ed-btn-row.tall .btn{padding:20px 8px;font-size:1rem}
+.crop-banner.in-panel{margin:0 0 11px;font-size:.88rem}
+.crop-banner.in-panel .btn{flex:none}
+
+/* Panel Trang: lưới nút thao tác */
+.ed-action-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.ed-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:62px;padding:9px 3px;background:var(--card);border:1px solid var(--line);border-radius:13px;font-size:.76rem;font-weight:600;text-align:center}
+.ed-action .ic{width:21px;height:21px;color:var(--violet2)}
+.ed-action:active{background:var(--card2)}
+.ed-action:disabled{opacity:.38;pointer-events:none}
+.ed-action.danger{color:var(--danger)}
+.ed-action.danger .ic{color:var(--danger)}
+.ed-action.warn{color:#fde68a;border-color:rgba(245,158,11,.6)}
+.ed-action-badge{width:21px;height:21px;border-radius:50%;background:#f59e0b;color:#1c1005;font-weight:900;display:grid;place-items:center;font-size:.85rem}
+.ed-action.active{background:var(--grad);color:#fff;border-color:transparent}
+.ed-action.active .ic{color:#fff}
+
+/* Panel Bộ lọc: một hàng cuộn ngang, xem trước tức thì trên ảnh chính */
+#edpanel-filter .filter-grid{display:flex;overflow-x:auto;gap:10px;padding:2px 2px 8px;scrollbar-width:none}
+#edpanel-filter .filter-grid::-webkit-scrollbar{display:none}
+#edpanel-filter .filter-item{flex:0 0 78px}
+#edpanel-filter .filter-item img{height:88px}
+.ed-filter-row{flex-wrap:wrap}
+.ed-filter-row .chip-btn{padding:7px 11px;font-size:.82rem}
+
+/* Panel Khổ giấy / Xuất: seg giãn đều */
+#edpanel-paper .seg,#panel-export .seg{display:flex}
+#edpanel-paper .seg-btn,#panel-export .seg-btn{flex:1;justify-content:center;padding:9px 4px;font-size:.86rem;white-space:nowrap}
+#panel-export .export-card{margin-bottom:4px;padding:11px 13px}
+.ed-export-label{margin:11px 0 7px}
+
+/* Thanh công cụ dưới cùng (trong luồng flex, không fixed) */
+#view-editor .editor-bar.ed-toolbar{position:static;flex:none}
+.ed-tool{position:relative}
+.ed-tool.active{color:#fff}
+.ed-tool.active .ic{color:#fff}
+.ed-tool.active::after{content:"";position:absolute;left:50%;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);width:18px;height:3px;border-radius:99px;background:var(--grad)}
+.ed-tool-badge{position:absolute;top:5px;right:calc(50% - 21px);min-width:18px;height:18px;padding:0 4px;border-radius:50%;background:#f59e0b;color:#1c1005;font-weight:900;font-size:.72rem;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+
+/* Camera: nút Xong kèm số trang, nổi bật */
+#cam-done{width:auto;min-width:76px}
+#cam-done small{background:var(--grad);color:#fff;font-weight:800;font-size:.82rem;padding:5px 12px;border-radius:999px;white-space:nowrap;box-shadow:0 6px 18px rgba(147,51,234,.5)}
+#cam-done .ic{color:#fff}
+
+/* Màn hình lớn: ảnh trái, panel phải, vẫn một khung hình không cuộn trang */
+@media (min-width:900px){
+  #view-editor .editor-body{flex-direction:row;align-items:stretch;gap:0;padding:0}
+  #view-editor .editor-stage{flex:1;min-width:0;padding:10px 16px 6px}
+  #view-editor .thumb-item{width:58px}
+  #view-editor .thumb-item img{width:58px;height:74px}
+  #view-editor .thumb-add{width:58px;height:74px}
+  #view-editor .editor-panel-wrap{flex:0 0 384px;border-top:none;border-left:1px solid var(--line);display:flex;flex-direction:column}
+  #view-editor:not(.tool-open) .editor-panel-wrap{display:none}
+  #view-editor .edpanel{flex:1;height:auto;padding:18px}
+  #edpanel-filter .filter-grid{flex-wrap:wrap;overflow:visible}
+  #view-editor .editor-bar.ed-toolbar{justify-content:center}
+  #view-editor .ed-tool{flex:0 0 112px}
+}
+@media (max-width:380px){
+  #edpanel-filter .filter-item{flex-basis:70px}
+  #edpanel-filter .filter-item img{height:78px}
+  .ed-action{font-size:.71rem;min-height:58px}
+  #ed-quick-pdf{font-size:.82rem;padding:8px 9px}
+}
+#edpanel-filter{height:224px}
+#edpanel-filter .filter-item img{height:80px}
+#intensity-seg .seg-btn{padding:7px 11px}
+#edpanel-rotate{height:156px}

@@ -8,6 +8,7 @@
   var MAX_EDGE = 2000;
 
   Q.FILTERS = [
+    { id: 'paper', label: 'Giấy trắng' },
     { id: 'original', label: 'Gốc' },
     { id: 'brighten', label: 'Làm sáng' },
     { id: 'vivid', label: 'Màu đậm' },
@@ -413,7 +414,192 @@
       corners.push({ x: l1.px + l1.dx * t2, y: l1.py + l1.dy * t2 });
     }
     var refined = scoreCandidate(corners, cand.fill * polyArea(cand.quad), ctx);
+    if (refined) { refined.score *= (cand.weight || 1); refined.weight = cand.weight || 1; refined.ctx = ctx; }
     return (refined && refined.score >= cand.score - 0.03) ? refined : cand;
+  }
+  function lineIntersect(l1, l2) {
+    var den = l1.dx * l2.dy - l1.dy * l2.dx;
+    if (Math.abs(den) < 1e-6) return null;
+    var t = ((l2.px - l1.px) * l2.dy - (l2.py - l1.py) * l2.dx) / den;
+    return { x: l1.px + l1.dx * t, y: l1.py + l1.dy * t };
+  }
+  /* Tinh chỉnh góc bám cạnh thật: với mỗi cạnh, lấy điểm gradient mạnh nhất
+     trong dải ±4px dọc phần giữa cạnh rồi khớp đường thẳng total least
+     squares (cho phép cạnh xoay nhẹ, không chỉ dịch song song như
+     refineQuad). Giao tuyến 4 đường cho góc cuối; chỉ nhận khi qua cổng
+     hợp lệ và điểm không giảm đáng kể. */
+  function refineQuadTLS(cand, ctx) {
+    var q = cand.quad, lines = [], i;
+    var diag = Math.hypot(ctx.w, ctx.h);
+    for (i = 0; i < 4; i++) {
+      var p0 = q[i], p1 = q[(i + 1) % 4];
+      var ex = p1.x - p0.x, ey = p1.y - p0.y, el = Math.hypot(ex, ey) || 1;
+      var dx = ex / el, dy = ey / el, nx = -dy, ny = dx;
+      var fallback = { px: p0.x, py: p0.y, dx: dx, dy: dy };
+      var step = Math.max(2, el / 150), samples = 0;
+      var sw2 = 0, sxm = 0, sym = 0, pts = [];
+      for (var s = el * 0.1; s <= el * 0.9; s += step) {
+        samples++;
+        var bx = p0.x + dx * s, by = p0.y + dy * s;
+        var bestOff = 0, bestVal = 0;
+        for (var off = -4; off <= 4; off++) {
+          var px = Math.round(bx + nx * off), py = Math.round(by + ny * off);
+          if (px < 0 || py < 0 || px >= ctx.w || py >= ctx.h) continue;
+          var mv = ctx.mag[py * ctx.w + px];
+          if (mv > bestVal) { bestVal = mv; bestOff = off; }
+        }
+        if (bestVal > ctx.edgeThr * 0.9) {
+          var wgt = Math.min(bestVal, 140);
+          var fx = bx + nx * bestOff, fy = by + ny * bestOff;
+          pts.push(fx, fy, wgt);
+          sw2 += wgt; sxm += fx * wgt; sym += fy * wgt;
+        }
+      }
+      if (pts.length / 3 < Math.max(12, samples * 0.35) || !sw2) { lines.push(fallback); continue; }
+      var mx = sxm / sw2, my = sym / sw2;
+      var sxx = 0, sxy = 0, syy = 0;
+      for (var j = 0; j < pts.length; j += 3) {
+        var ddx = pts[j] - mx, ddy = pts[j + 1] - my, ww = pts[j + 2];
+        sxx += ww * ddx * ddx; sxy += ww * ddx * ddy; syy += ww * ddy * ddy;
+      }
+      var ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+      var fdx = Math.cos(ang), fdy = Math.sin(ang);
+      if (fdx * dx + fdy * dy < 0) { fdx = -fdx; fdy = -fdy; }
+      var devDeg = Math.acos(Q.clamp(fdx * dx + fdy * dy, -1, 1)) * 180 / Math.PI;
+      var distLine = Math.abs((mx - p0.x) * nx + (my - p0.y) * ny);
+      if (devDeg > 7 || distLine > 5) { lines.push(fallback); continue; }
+      lines.push({ px: mx, py: my, dx: fdx, dy: fdy });
+    }
+    var corners = [];
+    for (i = 0; i < 4; i++) {
+      var corner = lineIntersect(lines[(i + 3) % 4], lines[i]);
+      if (!corner) return cand;
+      corners.push(corner);
+    }
+    var ordered = Q.orderCorners(corners);
+    for (i = 0; i < 4; i++) {
+      if (Math.hypot(ordered[i].x - q[i].x, ordered[i].y - q[i].y) > diag * 0.035) return cand;
+    }
+    var refined = scoreCandidate(corners, cand.fill * polyArea(cand.quad), ctx);
+    if (!refined) return cand;
+    refined.score *= (cand.weight || 1); refined.weight = cand.weight || 1; refined.ctx = ctx;
+    return refined.score >= cand.score - 0.015 ? refined : cand;
+  }
+  /* Ứng viên từ đường thẳng Hough: điểm cạnh Sobel mạnh bỏ phiếu
+     (theta, rho); lấy các đường trội, ghép 2 cặp gần song song và gần
+     vuông góc với nhau, giao điểm thành tứ giác. Bắt được mép giấy khi
+     vùng sáng bị bóng/đồ vật cắt vụn mà ứng viên vùng bỏ sót. Mọi ứng
+     viên vẫn qua cùng scoreCandidate/cổng hợp lệ, trọng số 0,97 —
+     thấp hơn ứng viên vùng một chút. */
+  function houghCandidates(ctx, darkCtx, sortedMag) {
+    var w = ctx.w, h = ctx.h, diag = Math.hypot(w, h);
+    var strongThr = Math.max(22, percentile(sortedMag, 0.93));
+    var gridStep = w * h > 200000 ? 2 : 1;
+    var pts = [];
+    for (var y = 1; y < h - 1; y += gridStep) for (var x = 1; x < w - 1; x += gridStep) {
+      var mv = ctx.mag[y * w + x];
+      if (mv > strongThr) pts.push(x, y, Math.min(mv, 120) / 60);
+    }
+    var nPts = pts.length / 3;
+    if (nPts < 120) return [];
+    var stride = Math.max(1, Math.floor(nPts / 7000));
+    var nTheta = 90, rhoStep = 2, nRho = Math.ceil(2 * diag / rhoStep) + 1;
+    var cosT = new Float64Array(nTheta), sinT = new Float64Array(nTheta);
+    for (var ti = 0; ti < nTheta; ti++) {
+      var th = ti * Math.PI / nTheta;
+      cosT[ti] = Math.cos(th); sinT[ti] = Math.sin(th);
+    }
+    var acc = new Float32Array(nTheta * nRho), maxVote = 0;
+    for (var pi = 0; pi < nPts; pi += stride) {
+      var px = pts[pi * 3], py = pts[pi * 3 + 1], pw = pts[pi * 3 + 2];
+      for (ti = 0; ti < nTheta; ti++) {
+        var rhoBin = Math.round((px * cosT[ti] + py * sinT[ti] + diag) / rhoStep);
+        var cell = ti * nRho + rhoBin;
+        acc[cell] += pw;
+        if (acc[cell] > maxVote) maxVote = acc[cell];
+      }
+    }
+    if (!maxVote) return [];
+    var cells = [];
+    var voteThr = maxVote * 0.32;
+    for (var ci = 0; ci < acc.length; ci++) {
+      if (acc[ci] > voteThr) cells.push(ci);
+    }
+    cells.sort(function (a, b) { return acc[b] - acc[a]; });
+    var lines = [];
+    for (var k = 0; k < cells.length && lines.length < 12; k++) {
+      var tIdx = Math.floor(cells[k] / nRho);
+      var rho = (cells[k] % nRho) * rhoStep - diag;
+      var thetaDeg = tIdx * 180 / nTheta;
+      var suppressed = lines.some(function (l) {
+        var d = Math.abs(l.thetaDeg - thetaDeg), r2 = rho;
+        if (d > 90) { d = 180 - d; r2 = -rho; }
+        return d <= 6 && Math.abs(l.rho - r2) <= 14;
+      });
+      if (!suppressed) {
+        lines.push({
+          thetaDeg: thetaDeg, rho: rho, votes: acc[cells[k]],
+          cos: cosT[tIdx], sin: sinT[tIdx]
+        });
+      }
+    }
+    if (lines.length < 4) return [];
+    var pairList = [], a, b;
+    for (a = 0; a < lines.length; a++) for (b = a + 1; b < lines.length; b++) {
+      var dth = Math.abs(lines[a].thetaDeg - lines[b].thetaDeg), rhoB = lines[b].rho;
+      if (dth > 90) { dth = 180 - dth; rhoB = -rhoB; }
+      if (dth > 14) continue;
+      var sep = Math.abs(lines[a].rho - rhoB);
+      if (sep < Math.min(w, h) * 0.22 || sep > diag * 1.05) continue;
+      pairList.push({
+        i: a, j: b, thetaDeg: lines[a].thetaDeg,
+        votes: lines[a].votes + lines[b].votes
+      });
+    }
+    pairList.sort(function (p, q2) { return q2.votes - p.votes; });
+    pairList = pairList.slice(0, 20);
+    var combos = [];
+    for (a = 0; a < pairList.length; a++) for (b = a + 1; b < pairList.length; b++) {
+      var p1 = pairList[a], p2 = pairList[b];
+      if (p1.i === p2.i || p1.i === p2.j || p1.j === p2.i || p1.j === p2.j) continue;
+      var dd = Math.abs(p1.thetaDeg - p2.thetaDeg) % 180;
+      if (dd > 90) dd = 180 - dd;
+      if (dd < 58) continue;
+      combos.push({ p1: p1, p2: p2, votes: p1.votes + p2.votes });
+    }
+    combos.sort(function (p, q2) { return q2.votes - p.votes; });
+    var intersect = function (l1, l2) {
+      var det = l1.cos * l2.sin - l2.cos * l1.sin;
+      if (Math.abs(det) < 1e-6) return null;
+      return {
+        x: (l1.rho * l2.sin - l2.rho * l1.sin) / det,
+        y: (l2.rho * l1.cos - l1.rho * l2.cos) / det
+      };
+    };
+    var out = [], seen = {};
+    for (k = 0; k < Math.min(combos.length, 220); k++) {
+      var c1 = combos[k].p1, c2 = combos[k].p2;
+      var quad = [
+        intersect(lines[c1.i], lines[c2.i]), intersect(lines[c1.i], lines[c2.j]),
+        intersect(lines[c1.j], lines[c2.j]), intersect(lines[c1.j], lines[c2.i])
+      ];
+      if (quad.some(function (p) {
+        return !p || p.x < -w * 0.03 || p.x > w * 1.03 || p.y < -h * 0.03 || p.y > h * 1.03;
+      })) continue;
+      var key = Q.orderCorners(quad).map(function (p) {
+        return Math.round(p.x / 8) + ':' + Math.round(p.y / 8);
+      }).join('|');
+      if (seen[key]) continue;
+      seen[key] = 1;
+      var cand = scoreCandidate(quad, 0, ctx);
+      var usedCtx = ctx;
+      if (!cand && darkCtx) { cand = scoreCandidate(quad, 0, darkCtx); usedCtx = darkCtx; }
+      if (cand) {
+        cand.score *= 0.97; cand.weight = 0.97; cand.ctx = usedCtx; cand.source = 'hough';
+        out.push(cand);
+      }
+    }
+    return out;
   }
   /* Lõi dò mép trên thang xám — tách riêng để kiểm thử bằng ảnh thật */
   Q.detectQuadGray = function (gIn, w, h) {
@@ -447,7 +633,7 @@
           if (hull.length < 4) return;
           [approxQuad(hull), minAreaRect(hull), extremeQuad(hull)].forEach(function (quad) {
             var cand = scoreCandidate(quad, comp.area, ctx);
-            if (cand) { cand.score *= weight; cand.ctx = ctx; candidates.push(cand); }
+            if (cand) { cand.score *= weight; cand.weight = weight; cand.ctx = ctx; candidates.push(cand); }
           });
         });
       };
@@ -480,31 +666,47 @@
         [approxQuad(hull), minAreaRect(hull)].forEach(function (quad) {
           /* fill của ứng viên cạnh tính theo bao lồi vùng cạnh */
           var cand = scoreCandidate(quad, hullArea * 0.92, eCtx);
-          if (cand) { cand.score *= 0.94; cand.ctx = eCtx; candidates.push(cand); }
+          if (cand) { cand.score *= 0.94; cand.weight = 0.94; cand.ctx = eCtx; candidates.push(cand); }
         });
       });
       }
+      /* Ứng viên Hough luôn chạy: mép thẳng dài là dấu hiệu giấy mạnh nhất
+         khi vùng sáng bị cắt vụn; chi phí thấp nhờ lấy mẫu điểm cạnh. */
+      var hCtx = { g: g, mag: mag, w: w, h: h, thr: thr, bright: true, edgeThr: edgeThr };
+      var hDarkCtx = { g: g, mag: mag, w: w, h: h, thr: thr, bright: false, edgeThr: edgeThr };
+      candidates = candidates.concat(houghCandidates(hCtx, hDarkCtx, sortedMag));
       if (!candidates.length) return null;
       candidates.sort(function (a, b) { return b.score - a.score; });
       var best = candidates[0];
       if (best.score < 0.5) return null;
       best = refineQuad(best, best.ctx);
+      best = refineQuadTLS(best, best.ctx);
+      best = refineQuadTLS(best, best.ctx);
       if (best.score < 0.48) return null;
+      /* Nới tứ giác ra ngoài 0,4% quanh tâm: cạnh dò được nằm hơi trong
+         mép giấy do làm mờ, nới nhẹ để không cắt mất viền trang. */
+      var ccx = 0, ccy = 0;
+      best.quad.forEach(function (p) { ccx += p.x; ccy += p.y; });
+      ccx /= 4; ccy /= 4;
       return {
         corners: best.quad.map(function (p) {
-          return { x: Q.clamp(p.x / w, 0, 1), y: Q.clamp(p.y / h, 0, 1) };
+          return {
+            x: Q.clamp((ccx + (p.x - ccx) * 1.004) / w, 0, 1),
+            y: Q.clamp((ccy + (p.y - ccy) * 1.004) / h, 0, 1)
+          };
         }),
         score: Math.round(best.score * 1000) / 1000,
         areaRatio: Math.round(best.areaRatio * 1000) / 1000,
         angles: best.angles.map(function (a) { return Math.round(a); }),
-        edgeSupport: Math.round(best.edgeSupport * 100) / 100
+        edgeSupport: Math.round(best.edgeSupport * 100) / 100,
+        source: best.source || 'region'
       };
     } catch (e) { return null; }
   };
   /* Dò tài liệu trên canvas/ảnh/video -> {corners, score,...} hoặc null */
   Q.detectDocument = function (source, sw, sh) {
     try {
-      var scale = Math.min(1, ((arguments[3] && arguments[3].maxSide) || 440) / Math.max(sw, sh));
+      var scale = Math.min(1, ((arguments[3] && arguments[3].maxSide) || 640) / Math.max(sw, sh));
       var w = Math.max(8, Math.round(sw * scale)), h = Math.max(8, Math.round(sh * scale));
       var c = mkCanvas(w, h), ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(source, 0, 0, w, h);
@@ -531,7 +733,38 @@
     return [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
   };
 
-  /* ================= Nắn phối cảnh (bilinear inverse mapping) ================= */
+  /* ================= Nắn phối cảnh thật (homography) =================
+     Giải hệ 8 ẩn DLT ánh xạ hình chữ nhật đích -> 4 góc nguồn, rồi ánh xạ
+     ngược từng pixel đích về nguồn + nội suy song tuyến tính. Khác cách
+     nội suy theo cạnh trái/phải cũ (không phải phép chiếu phối cảnh, trang
+     nghiêng mạnh bị méo chữ): homography giữ đường thẳng thẳng và tỉ lệ
+     phối cảnh đúng như CamScanner. */
+  function solveHomography(dst, src) {
+    /* dst/src: 4 điểm tương ứng. Trả [h0..h7] với h8 = 1, hoặc null. */
+    var A = [], i;
+    for (i = 0; i < 4; i++) {
+      var x = dst[i].x, y = dst[i].y, X = src[i].x, Y = src[i].y;
+      A.push([x, y, 1, 0, 0, 0, -X * x, -X * y, X]);
+      A.push([0, 0, 0, x, y, 1, -Y * x, -Y * y, Y]);
+    }
+    for (var col = 0; col < 8; col++) {
+      var piv = col, best = Math.abs(A[col][col]);
+      for (i = col + 1; i < 8; i++) {
+        if (Math.abs(A[i][col]) > best) { best = Math.abs(A[i][col]); piv = i; }
+      }
+      if (best < 1e-12) return null;
+      if (piv !== col) { var tmp = A[col]; A[col] = A[piv]; A[piv] = tmp; }
+      var d = A[col][col];
+      for (i = col; i < 9; i++) A[col][i] /= d;
+      for (var r = 0; r < 8; r++) {
+        if (r === col) continue;
+        var f = A[r][col];
+        if (!f) continue;
+        for (i = col; i < 9; i++) A[r][i] -= f * A[col][i];
+      }
+    }
+    return A.map(function (row) { return row[8]; });
+  }
   Q.warpCanvas = function (img, corners) {
     var sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
     var src = mkCanvas(sw, sh), sctx = src.getContext('2d', { willReadFrequently: true });
@@ -549,25 +782,40 @@
     }
     var out = mkCanvas(outW, outH), octx = out.getContext('2d');
     var oImg = octx.createImageData(outW, outH), od = oImg.data;
+    var dstRect = [
+      { x: 0, y: 0 }, { x: outW - 1, y: 0 },
+      { x: outW - 1, y: outH - 1 }, { x: 0, y: outH - 1 }
+    ];
+    var H = solveHomography(dstRect, px);
     var tl = px[0], tr = px[1], br = px[2], bl = px[3];
     for (var y = 0; y < outH; y++) {
       var v = outH === 1 ? 0 : y / (outH - 1);
-      /* Điểm trên cạnh trái/phải tại v */
       var lx = tl.x + (bl.x - tl.x) * v, ly = tl.y + (bl.y - tl.y) * v;
       var rx = tr.x + (br.x - tr.x) * v, ry = tr.y + (br.y - tr.y) * v;
       for (var x = 0; x < outW; x++) {
-        var u = outW === 1 ? 0 : x / (outW - 1);
-        var sx = lx + (rx - lx) * u, sy = ly + (ry - ly) * u;
-        var x0 = Math.floor(sx), y0 = Math.floor(sy);
-        var fx = sx - x0, fy = sy - y0;
-        var oi = (y * outW + x) * 4;
-        for (var ch = 0; ch < 3; ch++) {
-          var p00 = sData[(Q.clamp(y0, 0, sh - 1) * sw + Q.clamp(x0, 0, sw - 1)) * 4 + ch];
-          var p10 = sData[(Q.clamp(y0, 0, sh - 1) * sw + Q.clamp(x0 + 1, 0, sw - 1)) * 4 + ch];
-          var p01 = sData[(Q.clamp(y0 + 1, 0, sh - 1) * sw + Q.clamp(x0, 0, sw - 1)) * 4 + ch];
-          var p11 = sData[(Q.clamp(y0 + 1, 0, sh - 1) * sw + Q.clamp(x0 + 1, 0, sw - 1)) * 4 + ch];
-          od[oi + ch] = (p00 * (1 - fx) + p10 * fx) * (1 - fy) + (p01 * (1 - fx) + p11 * fx) * fy;
+        var sx, sy;
+        if (H) {
+          var den = H[6] * x + H[7] * y + 1;
+          sx = (H[0] * x + H[1] * y + H[2]) / den;
+          sy = (H[3] * x + H[4] * y + H[5]) / den;
+        } else {
+          /* Dự phòng khi tứ giác suy biến: nội suy song tuyến tính cũ */
+          var u = outW === 1 ? 0 : x / (outW - 1);
+          sx = lx + (rx - lx) * u; sy = ly + (ry - ly) * u;
         }
+        sx = sx < 0 ? 0 : sx > sw - 1 ? sw - 1 : sx;
+        sy = sy < 0 ? 0 : sy > sh - 1 ? sh - 1 : sy;
+        var x0 = Math.floor(sx), y0 = Math.floor(sy);
+        var x1 = Math.min(sw - 1, x0 + 1), y1 = Math.min(sh - 1, y0 + 1);
+        var fx = sx - x0, fy = sy - y0;
+        var i00 = (y0 * sw + x0) * 4, i10 = (y0 * sw + x1) * 4;
+        var i01 = (y1 * sw + x0) * 4, i11 = (y1 * sw + x1) * 4;
+        var oi = (y * outW + x) * 4;
+        var w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy);
+        var w01 = (1 - fx) * fy, w11 = fx * fy;
+        od[oi] = sData[i00] * w00 + sData[i10] * w10 + sData[i01] * w01 + sData[i11] * w11;
+        od[oi + 1] = sData[i00 + 1] * w00 + sData[i10 + 1] * w10 + sData[i01 + 1] * w01 + sData[i11 + 1] * w11;
+        od[oi + 2] = sData[i00 + 2] * w00 + sData[i10 + 2] * w10 + sData[i01 + 2] * w01 + sData[i11 + 2] * w11;
         od[oi + 3] = 255;
       }
     }
@@ -576,9 +824,140 @@
   };
 
   /* ================= Bộ màu ================= */
+  /* "Giấy trắng" (mặc định, kiểu CamScanner): ước lượng bản đồ nền chiếu
+     sáng trên ảnh thu nhỏ (cạnh dài ~88px, lấy mẫu ở phân vị sáng ~72%
+     trong mỗi ô để chữ/mực không kéo nền xuống, làm mờ hộp nhiều lượt),
+     rồi chia từng kênh cho nền tương ứng — khử ám vàng, bóng đổ, vệt
+     sáng tối không đều, đưa nền giấy về gần trắng 252 mà vẫn giữ tỉ lệ
+     màu của dấu/mực màu. Sau đó đường cong chữ S nhẹ đậm chữ, và unsharp
+     mask trên thang xám cho chữ sắc như bản scan. Hệ số chia + đường cong
+     tra bảng LUT, nền nội suy theo hàng nên trang 2000px vẫn nhanh. */
+  function paperFilter(imgData, k) {
+    var w = imgData.width, h = imgData.height, d = imgData.data;
+    var scale = Math.min(1, 88 / Math.max(w, h));
+    var sw = Math.max(4, Math.round(w * scale)), sh = Math.max(4, Math.round(h * scale));
+    var bg = new Float32Array(sw * sh * 3);
+    var samples = [], si, sx, sy;
+    for (sy = 0; sy < sh; sy++) for (sx = 0; sx < sw; sx++) {
+      samples.length = 0;
+      for (var oy = 0; oy < 4; oy++) for (var ox = 0; ox < 4; ox++) {
+        var px = Math.min(w - 1, Math.floor((sx + (ox + 0.5) / 4) * w / sw));
+        var py = Math.min(h - 1, Math.floor((sy + (oy + 0.5) / 4) * h / sh));
+        var idx = (py * w + px) * 4;
+        samples.push({
+          lum: 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2],
+          r: d[idx], g: d[idx + 1], b: d[idx + 2]
+        });
+      }
+      samples.sort(function (a, b) { return a.lum - b.lum; });
+      var pick = samples[Math.floor(0.72 * (samples.length - 1))];
+      var bi = (sy * sw + sx) * 3;
+      bg[bi] = pick.r; bg[bi + 1] = pick.g; bg[bi + 2] = pick.b;
+    }
+    /* Làm mờ hộp bản đồ nền, 3 lượt ngang+dọc */
+    var radius = Math.max(1, Math.round(Math.min(sw, sh) / 18));
+    var tmpBg = new Float32Array(bg.length);
+    for (var pass = 0; pass < 3; pass++) {
+      var x, y, i, ch, sum, n;
+      for (y = 0; y < sh; y++) for (x = 0; x < sw; x++) for (ch = 0; ch < 3; ch++) {
+        sum = 0; n = 0;
+        for (i = -radius; i <= radius; i++) {
+          sum += bg[(y * sw + Q.clamp(x + i, 0, sw - 1)) * 3 + ch]; n++;
+        }
+        tmpBg[(y * sw + x) * 3 + ch] = sum / n;
+      }
+      for (y = 0; y < sh; y++) for (x = 0; x < sw; x++) for (ch = 0; ch < 3; ch++) {
+        sum = 0; n = 0;
+        for (i = -radius; i <= radius; i++) {
+          sum += tmpBg[(Q.clamp(y + i, 0, sh - 1) * sw + x) * 3 + ch]; n++;
+        }
+        bg[(y * sw + x) * 3 + ch] = sum / n;
+      }
+    }
+    /* LUT hệ số chia theo giá trị nền + LUT đường cong chữ S */
+    var alpha = Q.clamp(0.88 * k, 0.35, 1);
+    var factorLUT = new Float32Array(256), curveLUT = new Uint8ClampedArray(256);
+    var sCurve = Math.min(1.25, 0.85 * k);
+    for (i = 0; i < 256; i++) {
+      factorLUT[i] = Math.min(2.4, Math.pow(252 / Math.max(i, 36), alpha));
+      var t = i / 255;
+      curveLUT[i] = Q.clamp((t + sCurve * (t - 0.5) * t * (1 - t)) * 255, 0, 255);
+    }
+    /* Ánh xạ x -> vị trí trong bản đồ nền, tính một lần */
+    var x0s = new Int32Array(w), txs = new Float32Array(w);
+    for (x = 0; x < w; x++) {
+      var fx = Q.clamp((x + 0.5) * sw / w - 0.5, 0, sw - 1);
+      x0s[x] = Math.min(sw - 2, Math.floor(fx));
+      txs[x] = fx - x0s[x];
+      if (sw === 1) { x0s[x] = 0; txs[x] = 0; }
+    }
+    var gray = new Float32Array(w * h);
+    var rowTop = new Float32Array(w * 3), rowBot = new Float32Array(w * 3);
+    var bgRow = new Float32Array(w * 3), cachedY0 = -1;
+    var fillRow = function (smallY, dest) {
+      for (var xx = 0; xx < w; xx++) {
+        var a = (smallY * sw + x0s[xx]) * 3, b2 = a + 3, tx = txs[xx];
+        dest[xx * 3] = bg[a] + (bg[b2] - bg[a]) * tx;
+        dest[xx * 3 + 1] = bg[a + 1] + (bg[b2 + 1] - bg[a + 1]) * tx;
+        dest[xx * 3 + 2] = bg[a + 2] + (bg[b2 + 2] - bg[a + 2]) * tx;
+      }
+    };
+    for (y = 0; y < h; y++) {
+      var fy = Q.clamp((y + 0.5) * sh / h - 0.5, 0, sh - 1);
+      var y0 = sh === 1 ? 0 : Math.min(sh - 2, Math.floor(fy));
+      var ty = sh === 1 ? 0 : fy - y0;
+      if (y0 !== cachedY0) {
+        fillRow(y0, rowTop);
+        fillRow(Math.min(sh - 1, y0 + 1), rowBot);
+        cachedY0 = y0;
+      }
+      for (x = 0; x < w * 3; x++) bgRow[x] = rowTop[x] + (rowBot[x] - rowTop[x]) * ty;
+      var rowBase = y * w;
+      for (x = 0; x < w; x++) {
+        var di = (rowBase + x) * 4, bj = x * 3, bv, vv;
+        bv = bgRow[bj]; vv = d[di] * factorLUT[bv <= 0 ? 0 : bv >= 255 ? 255 : (bv + 0.5) | 0];
+        d[di] = curveLUT[vv >= 255 ? 255 : (vv + 0.5) | 0];
+        bv = bgRow[bj + 1]; vv = d[di + 1] * factorLUT[bv <= 0 ? 0 : bv >= 255 ? 255 : (bv + 0.5) | 0];
+        d[di + 1] = curveLUT[vv >= 255 ? 255 : (vv + 0.5) | 0];
+        bv = bgRow[bj + 2]; vv = d[di + 2] * factorLUT[bv <= 0 ? 0 : bv >= 255 ? 255 : (bv + 0.5) | 0];
+        d[di + 2] = curveLUT[vv >= 255 ? 255 : (vv + 0.5) | 0];
+        gray[rowBase + x] = 0.299 * d[di] + 0.587 * d[di + 1] + 0.114 * d[di + 2];
+      }
+    }
+    /* Unsharp mask nhẹ trên thang xám: trừ bản mờ hộp bán kính 2
+       (cửa sổ trượt O(n)), kẹp đóng góp để tránh quầng halo. */
+    var amount = Q.clamp(0.38 * k, 0, 0.6), r2 = 2, win = 2 * r2 + 1;
+    var blurTmp = new Float32Array(w * h), blur = new Float32Array(w * h);
+    for (y = 0; y < h; y++) {
+      var base = y * w, ssum = 0;
+      for (i = -r2; i <= r2; i++) ssum += gray[base + Q.clamp(i, 0, w - 1)];
+      for (x = 0; x < w; x++) {
+        blurTmp[base + x] = ssum / win;
+        ssum += gray[base + Q.clamp(x + r2 + 1, 0, w - 1)] - gray[base + Q.clamp(x - r2, 0, w - 1)];
+      }
+    }
+    for (x = 0; x < w; x++) {
+      var vsum = 0;
+      for (i = -r2; i <= r2; i++) vsum += blurTmp[Q.clamp(i, 0, h - 1) * w + x];
+      for (y = 0; y < h; y++) {
+        blur[y * w + x] = vsum / win;
+        vsum += blurTmp[Q.clamp(y + r2 + 1, 0, h - 1) * w + x] - blurTmp[Q.clamp(y - r2, 0, h - 1) * w + x];
+      }
+    }
+    for (i = 0; i < w * h; i++) {
+      var diff = Q.clamp((gray[i] - blur[i]) * amount, -28, 28);
+      if (Math.abs(diff) < 1) continue;
+      var dj = i * 4;
+      d[dj] = Q.clamp(d[dj] + diff, 0, 255);
+      d[dj + 1] = Q.clamp(d[dj + 1] + diff, 0, 255);
+      d[dj + 2] = Q.clamp(d[dj + 2] + diff, 0, 255);
+    }
+    return imgData;
+  }
   function applyFilterData(imgData, filter, k) {
     var d = imgData.data, n = d.length;
     if (filter === 'original') return imgData;
+    if (filter === 'paper') return paperFilter(imgData, k);
     var i, r, g, b, gray;
     if (filter === 'bw' || filter === 'ink') {
       /* Ngưỡng Otsu trên thang xám */
@@ -765,7 +1144,7 @@
   Q.newPage = function (fields) {
     return Object.assign({
       id: Q.uid(), originalBlob: null, warpedBlob: null, processedBlob: null,
-      corners: Q.fullCorners(), filter: 'scan', intensity: 'medium',
+      corners: Q.fullCorners(), filter: 'paper', intensity: 'medium',
       rotation: 0, skewDeg: 0, needsCrop: false, detectScore: 0, paper: { type: 'keep', wMm: 210, hMm: 297 },
       width: 0, height: 0
     }, fields || {});
@@ -800,7 +1179,7 @@
       return Q.renderPage(page);
     });
   };
-  /* Tạo trang từ một Blob ảnh: dò mép -> nắn -> lọc Scan rõ nét */
+  /* Tạo trang từ một Blob ảnh: dò mép -> nắn -> lọc Giấy trắng */
   Q.pageFromImageBlob = function (blob, opts) {
     opts = opts || {};
     return Q.loadImage(blob).then(function (img) {
@@ -820,7 +1199,7 @@
             originalBlob: origBlob, warpedBlob: warpedBlob, corners: corners,
             skewDeg: straight.appliedDeg, needsCrop: needsCrop,
             detectScore: found ? found.score : (opts.corners ? 1 : 0),
-            filter: opts.filter || 'scan', intensity: opts.intensity || 'medium'
+            filter: opts.filter || 'paper', intensity: opts.intensity || 'medium'
           });
           return Q.renderPage(page).then(function () { return page; });
         });

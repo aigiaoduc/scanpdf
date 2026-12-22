@@ -1,8 +1,9 @@
-/* Quét Tài Liệu — trình chỉnh tài liệu: trang, bộ màu, xuất PDF */
+/* Quét Tài Liệu — trình chỉnh một khung hình kiểu CapCut: thanh công cụ dưới,
+   bấm mục nào panel mục đó hiện ngay trên thanh công cụ, ảnh luôn nhìn thấy */
 (function () {
   'use strict';
   var Q = window.Q;
-  var doc = null, pageIdx = 0, tab = 'edit';
+  var doc = null, pageIdx = 0, tool = null; /* panel đang mở: pages|crop|filter|rotate|paper|export|null */
   var exportPaper = { type: 'page', wMm: 210, hMm: 297 };
   var stageUrl = null, thumbUrls = [], previewCache = {};
   var saveChain = Promise.resolve();
@@ -18,10 +19,10 @@
       doc = found;
       pageIdx = 0;
       el('#ed-name').value = doc.name || '';
+      Q.pendingCropConfirm = false; /* không chặn luồng bằng màn kiểm tra góc nữa */
       Q.showView('editor');
       setTab(openTab || 'edit');
       renderAll();
-      maybeConfirmCrop();
     }).catch(function (err) {
       Q.toast(Q.friendlyError(err, 'Không mở được tài liệu.'), true);
     });
@@ -30,15 +31,10 @@
   Q.openEditorDoc = function (d, openTab) {
     doc = d; pageIdx = 0;
     el('#ed-name').value = doc.name || '';
+    Q.pendingCropConfirm = false;
     Q.showView('editor');
     setTab(openTab || 'edit');
     renderAll();
-    maybeConfirmCrop();
-  };
-  function maybeConfirmCrop() {
-    if (!Q.pendingCropConfirm) return;
-    Q.pendingCropConfirm = false;
-    setTimeout(function () { if (doc && page()) openCrop(true); }, 350);
   }
 
   function save() {
@@ -53,15 +49,35 @@
   }
   Q.saveCurrentDoc = save;
 
-  function setTab(name) {
-    if (name !== 'export') name = 'edit'; /* tab cũ của bản trước -> về Chỉnh trang */
-    tab = name;
-    Q.$$('#view-editor .tabs .tab-btn').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.tab === name);
+  var TOOLS = ['pages', 'crop', 'filter', 'rotate', 'paper', 'export'];
+  function panelEl(name) { return el(name === 'export' ? '#panel-export' : '#edpanel-' + name); }
+  /* Mở một panel ngay trên thanh công cụ; bấm lại mục đang mở thì thu panel
+     cho ảnh to ra. Ảnh chính luôn nằm trong cùng khung hình, trang không cuộn. */
+  function setTool(name) {
+    tool = TOOLS.indexOf(name) >= 0 ? name : null;
+    var view = el('#view-editor');
+    view.classList.toggle('tool-open', !!tool);
+    view.dataset.tool = tool || '';
+    TOOLS.forEach(function (t) {
+      var panel = panelEl(t);
+      if (panel) { panel.hidden = t !== tool; panel.classList.toggle('active', t === tool); }
     });
-    ['edit', 'export'].forEach(function (t) {
-      el('#panel-' + t).classList.toggle('active', t === name);
+    Q.$$('#view-editor .ed-tool').forEach(function (b) {
+      var on = b.dataset.tool === tool;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    if (tool === 'filter') scrollFilterActive();
+  }
+  function toggleTool(name) { setTool(tool === name ? null : name); }
+  /* Tương thích lời gọi cũ: 'export' mở panel Xuất, 'edit'/khác đóng panel
+     (ảnh to nhất); tên panel mới truyền thẳng. */
+  function setTab(name) { setTool(TOOLS.indexOf(name) >= 0 ? name : null); }
+  function scrollFilterActive() {
+    var grid = el('#filter-grid');
+    var active = grid && grid.querySelector('.filter-item.active');
+    if (!grid || !active) return;
+    grid.scrollLeft = Math.max(0, active.offsetLeft - grid.clientWidth / 2 + active.clientWidth / 2);
   }
 
   /* ================= Hiển thị ================= */
@@ -78,6 +94,17 @@
     if (!p) { img.removeAttribute('src'); return; }
     var banner = el('#crop-banner');
     if (banner) banner.hidden = !p.needsCrop;
+    var pill = el('#crop-pill');
+    if (pill) pill.hidden = !p.needsCrop;
+    var weak = doc ? doc.pages.filter(function (pg) { return pg.needsCrop; }).length : 0;
+    var badge = el('#edtool-crop-badge');
+    if (badge) { badge.hidden = !weak; badge.textContent = weak > 1 ? String(weak) : '!'; }
+    var fixWeak = el('#pages-fix-weak');
+    if (fixWeak) {
+      fixWeak.hidden = !weak;
+      var lbl = el('#pages-fix-weak-label');
+      if (lbl) lbl.textContent = 'Sửa ' + weak + ' trang !';
+    }
     var blob = p.processedBlob || p.warpedBlob || p.originalBlob;
     if (stageUrl) URL.revokeObjectURL(stageUrl);
     stageUrl = URL.createObjectURL(blob);
@@ -107,6 +134,11 @@
     add.innerHTML = Q.icon('plus');
     add.onclick = addPageMenu;
     strip.appendChild(add);
+    var activeThumb = strip.querySelector('.thumb-item.active');
+    if (activeThumb) {
+      strip.scrollLeft = Math.max(0,
+        activeThumb.offsetLeft - strip.clientWidth / 2 + activeThumb.clientWidth / 2);
+    }
     el('#page-up').disabled = pageIdx <= 0;
     el('#page-down').disabled = !doc || pageIdx >= doc.pages.length - 1;
     el('#page-del').disabled = !doc || doc.pages.length <= 1;
@@ -126,10 +158,16 @@
       el('#paper-w').value = p.paper.wMm || 210;
       el('#paper-h').value = p.paper.hMm || 297;
     }
+    var rs = el('#rotate-state');
+    if (rs) {
+      var deg = ((p.rotation || 0) % 360 + 360) % 360;
+      rs.textContent = deg ? 'Trang đang xoay ' + deg + '° so với ảnh gốc.' : 'Trang đang thẳng.';
+    }
     renderFilterGrid(p);
   }
   function renderFilterGrid(p) {
     var grid = el('#filter-grid');
+    var keepScroll = grid.scrollLeft;
     grid.innerHTML = Q.FILTERS.map(function (f) {
       return '<button class="filter-item' + (f.id === p.filter ? ' active' : '') + '" data-filter="' + f.id +
         '" data-testid="filter-' + f.id + '"><img alt="' + f.label + '"><span>' + f.label + '</span></button>';
@@ -137,6 +175,7 @@
     Q.$$('.filter-item', grid).forEach(function (btn) {
       btn.onclick = function () { setFilter(btn.dataset.filter, false); };
     });
+    grid.scrollLeft = keepScroll;
     /* Ảnh xem trước thật: render từng bộ màu trên bản thu nhỏ của trang */
     var key = p.id + ':' + (p.warpedBlob ? p.warpedBlob.size : 0) + ':' + p.rotation;
     var apply = function (previews) {
@@ -162,7 +201,7 @@
   }
   function setFilter(filterId, allPages) {
     var targets = allPages ? doc.pages : [page()];
-    Q.busy('Đang áp dụng bộ màu…', 40);
+    if (allPages) Q.busy('Đang áp dụng bộ lọc cho ' + targets.length + ' trang…', 40);
     var chain = Promise.resolve();
     targets.forEach(function (p) {
       chain = chain.then(function () {
@@ -171,12 +210,12 @@
       });
     });
     return chain.then(function () {
-      Q.busy(false);
+      if (allPages) Q.busy(false);
       renderAll();
       return save();
     }).catch(function (err) {
       Q.busy(false);
-      Q.toast(Q.friendlyError(err, 'Chưa áp dụng được bộ màu.'), true);
+      Q.toast(Q.friendlyError(err, 'Chưa áp dụng được bộ lọc.'), true);
     });
   }
 
@@ -293,6 +332,52 @@
     };
   }
 
+  /* Áp dụng 4 góc mới rồi nắn lại trang (dùng cho tìm mép lại / toàn bộ ảnh) */
+  function applyCorners(p, corners, msg) {
+    p.corners = Q.orderCorners(corners);
+    p.needsCrop = false;
+    Q.busy('Đang nắn thẳng trang…', 50);
+    return Q.rewarpPage(p).then(function () {
+      Q.busy(false);
+      previewCache = {};
+      renderAll();
+      return save();
+    }).then(function () { if (msg) Q.toast(msg); })
+      .catch(function (err) {
+        Q.busy(false);
+        Q.toast(Q.friendlyError(err, 'Chưa nắn được trang.'), true);
+      });
+  }
+  function redetectPage() {
+    var p = page();
+    if (!p || !p.originalBlob) return;
+    Q.busy('Đang tìm lại mép giấy…', 40);
+    Q.loadImage(p.originalBlob).then(function (im) {
+      var found = Q.detectDocument
+        ? Q.detectDocument(im, im.naturalWidth, im.naturalHeight)
+        : null;
+      var corners = found && !found.fullFrame ? found.corners
+        : (Q.detectCorners ? Q.detectCorners(im, im.naturalWidth, im.naturalHeight) : null);
+      Q.releaseImage(im);
+      Q.busy(false);
+      if (corners && Q.quadLooksValid(corners)) {
+        applyCorners(p, corners, 'Đã tìm thấy mép giấy và nắn lại trang.');
+      } else {
+        Q.toast('Em vẫn chưa dò rõ mép trang này. Thầy cô bấm Kéo 4 góc giúp em nhé.', true);
+      }
+    }).catch(function () {
+      Q.busy(false);
+      Q.toast('Chưa tìm lại được mép giấy, thầy cô kéo 4 góc giúp em nhé.', true);
+    });
+  }
+  function rotatePage(dir) {
+    var p = page();
+    if (!p) return;
+    p.rotation = (((p.rotation || 0) + dir * 90) % 360 + 360) % 360;
+    previewCache = {};
+    Q.renderPage(p).then(function () { renderAll(); return save(); });
+  }
+
   /* ================= Thêm trang / thao tác trang ================= */
   function addPageMenu() {
     return Q.menu('Thêm trang', [
@@ -378,9 +463,40 @@
         Q.toast(Q.friendlyError(err, 'Chưa tạo được PDF.'), true);
       });
     };
-    Q.$$('#view-editor .tabs .tab-btn').forEach(function (b) {
-      b.onclick = function () { setTab(b.dataset.tab); };
+    /* Thanh công cụ dưới: bấm mục nào panel mục đó hiện, bấm lại để thu */
+    Q.$$('#view-editor .ed-tool').forEach(function (b) {
+      b.onclick = function () { toggleTool(b.dataset.tool); };
     });
+    el('#crop-pill').onclick = function () { setTool('crop'); };
+    el('#pages-fix-weak').onclick = function () {
+      if (!doc) return;
+      var i = doc.pages.findIndex(function (pg) { return pg.needsCrop; });
+      if (i < 0) return;
+      pageIdx = i;
+      renderAll();
+      setTool('crop');
+    };
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && tool && el('#view-editor').classList.contains('active')) setTool(null);
+    });
+    /* Vuốt trái/phải trên ảnh để chuyển trang khi rà soát hàng loạt */
+    var swipeX = null, swipeY = null;
+    var stageWrap = el('#stage-wrap');
+    stageWrap.addEventListener('touchstart', function (e) {
+      var t = e.changedTouches[0];
+      swipeX = t.clientX; swipeY = t.clientY;
+    }, { passive: true });
+    stageWrap.addEventListener('touchend', function (e) {
+      if (swipeX == null || !doc) return;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - swipeX, dy = t.clientY - swipeY;
+      swipeX = swipeY = null;
+      if (Math.abs(dx) < 56 || Math.abs(dy) > 48) return;
+      var next = pageIdx + (dx < 0 ? 1 : -1);
+      if (next < 0 || next >= doc.pages.length) return;
+      pageIdx = next;
+      renderAll();
+    }, { passive: true });
     /* So với ảnh gốc: giữ để xem, thả ra quay lại */
     var compareBtn = el('#ed-compare');
     var origUrl = null;
@@ -398,6 +514,7 @@
     };
     compareBtn.addEventListener('pointerdown', showOrig);
     compareBtn.addEventListener('pointerup', showProcessed);
+    compareBtn.addEventListener('pointercancel', showProcessed);
     compareBtn.addEventListener('pointerleave', function () {
       if (compareBtn.classList.contains('active')) showProcessed();
     });
@@ -436,6 +553,11 @@
     /* Chỉnh trang */
     el('#btn-crop').onclick = function () { openCrop(false); };
     var cb = el('#crop-banner-btn'); if (cb) cb.onclick = function () { openCrop(false); };
+    el('#btn-redetect').onclick = redetectPage;
+    el('#btn-fullframe').onclick = function () {
+      var p = page();
+      if (p) applyCorners(p, Q.fullCorners(), 'Đã dùng toàn bộ ảnh cho trang này.');
+    };
     Q.$$('#intensity-seg .seg-btn').forEach(function (b) {
       b.onclick = function () {
         var p = page();
@@ -447,7 +569,7 @@
     });
     el('#filter-all').onclick = function () {
       var p = page();
-      if (p) setFilter(p.filter, true).then(function () { Q.toast('Đã áp dụng bộ màu cho tất cả trang.'); });
+      if (p) setFilter(p.filter, true).then(function () { Q.toast('Đã áp dụng bộ lọc cho tất cả trang.'); });
     };
     Q.$$('#paper-seg .seg-btn').forEach(function (b) {
       b.onclick = function () {
@@ -470,13 +592,18 @@
       save();
       Q.toast('Đã đặt khổ giấy ' + p.paper.wMm + ' × ' + p.paper.hMm + ' mm cho trang này.');
     };
-    el('#btn-rotate').onclick = function () {
+    el('#paper-all').onclick = function () {
       var p = page();
-      if (!p) return;
-      p.rotation = ((p.rotation || 0) + 90) % 360;
-      previewCache = {};
-      Q.renderPage(p).then(function () { renderAll(); return save(); });
+      if (!p || !doc) return;
+      var paper = p.paper || { type: 'a4', wMm: 210, hMm: 297 };
+      doc.pages.forEach(function (pg) {
+        pg.paper = { type: paper.type, wMm: paper.wMm, hMm: paper.hMm };
+      });
+      save();
+      Q.toast('Đã áp dụng khổ giấy cho tất cả ' + doc.pages.length + ' trang.');
     };
+    el('#btn-rotate').onclick = function () { rotatePage(1); };
+    el('#btn-rotate-left').onclick = function () { rotatePage(-1); };
     /* Xuất tệp */
     Q.$$('#export-paper-seg .seg-btn').forEach(function (b) {
       b.onclick = function () {
@@ -488,10 +615,8 @@
       };
     });
     el('#btn-export-pdf').onclick = function () { doExport(); };
-    /* Thanh dưới trình chỉnh */
+    /* Panel Trang */
     el('#edbar-add').onclick = addPageMenu;
     el('#edbar-paste').onclick = function () { Q.pasteFromClipboard({ targetDoc: doc }); };
-    el('#edbar-edit').onclick = function () { setTab('edit'); };
-    el('#edbar-export').onclick = function () { setTab('export'); };
   };
 })();

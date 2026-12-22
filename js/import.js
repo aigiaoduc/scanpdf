@@ -1,4 +1,6 @@
-/* Quét Tài Liệu — nhập ảnh, dán ảnh, nhập PDF/Word/Excel/PowerPoint */
+/* Quét Tài Liệu — nhập ảnh, dán ảnh, nhập PDF/Word/Excel/PowerPoint.
+   Ưu tiên tự động: xử lý toàn bộ một lượt, bộ lọc mặc định 'paper' (Giấy trắng),
+   trang yếu chỉ gắn dấu ! sửa sau — không mở màn kiểm tra góc chặn luồng. */
 (function () {
   'use strict';
   var Q = window.Q;
@@ -42,7 +44,7 @@
     opts = opts || {};
     if (!blobs.length) return Promise.resolve(null);
     var doc = opts.targetDoc || newDoc(opts.name, opts.folderId);
-    var i = 0, failed = 0;
+    var i = 0, failed = 0, added = 0, addedWeak = 0;
     Q.busy('Đang xử lý ảnh 1/' + blobs.length + '…', 0);
     var chain = Promise.resolve();
     blobs.forEach(function (blob) {
@@ -52,10 +54,12 @@
         return Q.nextFrame().then(function () {
           var item = blob && blob.blob ? blob : { blob: blob, corners: null };
           return Q.pageFromImageBlob(item.blob, {
-            filter: opts.filter || 'scan', corners: item.corners || undefined
+            filter: opts.filter || 'paper', corners: item.corners || undefined
           });
         }).then(function (page) {
           doc.pages.push(page);
+          added++;
+          if (page.needsCrop) addedWeak++;
         }).catch(function () { failed++; });
       });
     });
@@ -66,11 +70,12 @@
         return null;
       }
       if (failed) Q.toast('Có ' + failed + ' ảnh không đọc được, em đã bỏ qua.', true);
-      var weak = doc.pages.filter(function (pg) { return pg.needsCrop; }).length;
-      if (weak && blobs.length > 1) {
-        Q.toast('Có ' + weak + ' trang chưa dò rõ mép giấy — thầy cô bấm dấu ! ở ảnh nhỏ để sửa góc nhé.', true);
+      /* opts.confirmCrop (luồng cũ) cố tình bỏ qua: không chặn người dùng
+         bằng màn kiểm tra 4 góc; trang yếu gắn dấu ! để sửa sau một lượt. */
+      if (addedWeak) {
+        Q.toast('Đã xong ' + added + ' trang. Có ' + addedWeak +
+          ' trang dấu ! chưa dò rõ mép giấy — sửa sau trong mục Cắt góc nhé.');
       }
-      if (opts.confirmCrop && doc.pages.length) Q.pendingCropConfirm = true;
       return finishDoc(doc, opts);
     });
   };
@@ -158,7 +163,7 @@
           return renderPdfPage(pdf, pageNum, 1754).then(function (canvas) {
             return Q.canvasBlob(canvas, 'image/jpeg', 0.9);
           }).then(function (blob) {
-            if (opts.auto) return Q.pageFromImageBlob(blob, { filter: 'scan' });
+            if (opts.auto) return Q.pageFromImageBlob(blob, { filter: 'paper' });
             return Q.pageFromImageBlob(blob, { filter: 'original', noDetect: true });
           }).then(function (page) {
             pages.push(page); done++;

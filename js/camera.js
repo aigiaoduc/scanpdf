@@ -1,4 +1,6 @@
-/* Quét Tài Liệu — camera: chụp thủ công, hàng loạt, tự chụp khi thấy giấy, đèn flash */
+/* Quét Tài Liệu — camera ưu tiên QUÉT TỰ ĐỘNG: mặc định bật Hàng loạt +
+   Tự chụp khi thấy giấy, chụp xong tự chờ trang sau, bấm Xong (n trang) là
+   xử lý một lượt — không bắt chỉnh tay từng trang. */
 (function () {
   'use strict';
   var Q = window.Q;
@@ -6,22 +8,31 @@
   var shots = [];            /* Blob các ảnh đã chụp trong phiên */
   var ctx = {};              /* {targetDoc, folderId} */
   var detectTimer = null, stableSince = 0, smoothQuad = null, goodFrames = 0, capturing = false, lastShotAt = 0, detecting = false;
+  var needMove = false, shotQuad = null; /* sau khi chụp phải lật trang/mất khung mới tự chụp tiếp, tránh chụp trùng một trang */
 
   function el(id) { return Q.$(id); }
   function setHint(t) { el('#cam-hint').textContent = t; }
   function updateBatchUI() {
     var batch = el('#cam-batch').checked;
     var count = el('#cam-batch-count');
-    count.hidden = !batch;
+    count.hidden = !(batch || shots.length);
     count.textContent = 'Đã chụp ' + shots.length + ' trang';
-    el('#cam-done').hidden = !(batch && shots.length);
-    el('#cam-done-ph').hidden = batch && shots.length > 0;
+    /* Nút Xong luôn hiện khi đã có trang (kể cả vừa tắt Hàng loạt), kèm số trang */
+    el('#cam-done').hidden = !shots.length;
+    el('#cam-done-ph').hidden = shots.length > 0;
+    var lbl = el('#cam-done-label');
+    if (lbl) lbl.textContent = shots.length ? 'Xong (' + shots.length + ' trang)' : 'Xong';
+  }
+  function idleHint() {
+    return el('#cam-auto').checked
+      ? 'Đưa giấy vào khung, giữ yên — em tự chụp'
+      : 'Đưa giấy vào khung, giữ máy thẳng và đủ sáng';
   }
 
   Q.openCamera = function (opts) {
     opts = opts || {};
     ctx = { targetDoc: opts.targetDoc || null, folderId: opts.folderId || null };
-    shots = []; capturing = false; stableSince = 0; smoothQuad = null; goodFrames = 0;
+    shots = []; capturing = false; stableSince = 0; smoothQuad = null; goodFrames = 0; needMove = false; shotQuad = null;
     Q.showView('camera');
     el('#cam-error').hidden = true;
     el('#cam-shutter').disabled = false;
@@ -52,7 +63,7 @@
       video.srcObject = s;
       return video.play().catch(function () {});
     }).then(function () {
-      setHint('Đưa giấy vào khung, giữ máy thẳng và đủ sáng');
+      setHint(idleHint());
       setupTorch();
       startAutoDetect();
     }).catch(function (err) {
@@ -141,7 +152,7 @@
   function startAutoDetect() {
     if (detectTimer) clearTimeout(detectTimer);
     var tick = function () {
-      detectTimer = setTimeout(tick, 420);
+      detectTimer = setTimeout(tick, 300);
       var video = el('#cam-video');
       if (!stream || !video.videoWidth || capturing || detecting) return;
       detecting = true;
@@ -151,11 +162,20 @@
           var found = Q.detectDocument(video, video.videoWidth, video.videoHeight, { maxSide: 320 });
           if (!found || found.fullFrame) {
             goodFrames = 0; smoothQuad = null; stableSince = 0;
+            needMove = false; shotQuad = null; /* khung giấy đã rời đi: sẵn sàng trang sau */
             drawQuad(null);
-            if (!capturing) setHint('Đưa giấy vào khung, giữ máy thẳng và đủ sáng');
+            if (!capturing) setHint(shots.length && el('#cam-batch').checked
+              ? 'Đã chụp ' + shots.length + ' trang. Đưa trang tiếp theo vào khung nhé'
+              : idleHint());
             return;
           }
           var corners = found.corners;
+          var now = Date.now();
+          /* Đã lật sang trang khác (khung nhảy rõ) thì cho phép tự chụp tiếp */
+          if (needMove && shotQuad && quadJump(shotQuad, corners) > 0.07) {
+            needMove = false; shotQuad = null;
+            goodFrames = 0; smoothQuad = null; stableSince = 0;
+          }
           if (smoothQuad && quadJump(smoothQuad, corners) < 0.09) {
             goodFrames++;
             smoothQuad = smoothQuad.map(function (pt, i) {
@@ -167,14 +187,17 @@
           } else {
             goodFrames = 1;
             smoothQuad = corners;
-            stableSince = 0;
+            stableSince = now; /* bắt đầu tính thời gian khung ổn định */
           }
           if (goodFrames >= 2) drawQuad(smoothQuad);
-          var now = Date.now();
-          if (goodFrames >= 3 && !stableSince) stableSince = now;
           if (el('#cam-auto').checked) {
-            if (now - lastShotAt < 1800) return;
-            if (stableSince && now - stableSince >= 1100) {
+            if (needMove) {
+              setHint('Đã chụp ' + shots.length + ' trang — lật trang tiếp theo, em tự chụp tiếp');
+              return;
+            }
+            if (now - lastShotAt < 1400) return;
+            /* Khung ổn định liên tục ~0,85 giây (3 khung dò liên tiếp) là tự chụp */
+            if (goodFrames >= 3 && stableSince && now - stableSince >= 850) {
               setHint('Đã bắt được mép giấy, đang chụp…');
               capture();
             } else if (goodFrames >= 2) {
@@ -215,13 +238,17 @@
       canvas.getContext('2d').drawImage(video, 0, 0);
     }
     stableSince = 0; goodFrames = 0;
+    shotQuad = smoothQuad ? smoothQuad.map(function (pt) { return { x: pt.x, y: pt.y }; }) : null;
+    needMove = true;
     return Q.canvasBlob(canvas, 'image/jpeg', 0.92).then(function (blob) {
       capturing = false;
       shots.push({ blob: blob, corners: corners });
       if (navigator.vibrate) navigator.vibrate(30);
       if (el('#cam-batch').checked) {
         updateBatchUI();
-        setHint('Đã chụp ' + shots.length + ' trang. Chụp tiếp hoặc bấm Xong.');
+        setHint(el('#cam-auto').checked
+          ? 'Đã chụp ' + shots.length + ' trang — lật trang tiếp theo, em tự chụp tiếp. Xong thì bấm Xong (' + shots.length + ' trang).'
+          : 'Đã chụp ' + shots.length + ' trang. Chụp tiếp hoặc bấm Xong (' + shots.length + ' trang).');
         return null;
       }
       return finish();
@@ -236,23 +263,22 @@
     var blobs = shots.slice();
     shots = [];
     stopStream();
+    /* Xử lý tự động toàn bộ; trang yếu chỉ gắn dấu ! trong trình chỉnh,
+       không mở màn kiểm tra 4 góc chặn luồng quét. */
     return Q.importImageBlobs(blobs, {
-      targetDoc: ctx.targetDoc, folderId: ctx.folderId, openTab: 'edit',
-      confirmCrop: blobs.length === 1
+      targetDoc: ctx.targetDoc, folderId: ctx.folderId, openTab: 'edit'
     });
   }
 
   Q.initCamera = function () {
     el('#cam-close').onclick = function () {
-      if (shots.length && el('#cam-batch').checked) { finish(); return; }
+      if (shots.length) { finish(); return; }
       Q.closeCamera();
     };
     el('#cam-shutter').onclick = capture;
     el('#cam-done').onclick = finish;
     el('#cam-batch').onchange = updateBatchUI;
-    el('#cam-auto').onchange = function () {
-      setHint(this.checked ? 'Tự chụp đang bật: đưa giấy vào khung và giữ yên' : 'Đưa giấy vào khung, giữ máy thẳng và đủ sáng');
-    };
+    el('#cam-auto').onchange = function () { setHint(idleHint()); };
     el('#cam-torch').onclick = function () {
       if (!track || !track.applyConstraints) return;
       torchOn = !torchOn;
@@ -268,7 +294,8 @@
       this.value = '';
       if (!file) return;
       shots.push({ blob: file, corners: null });
-      if (el('#cam-batch').checked) { updateBatchUI(); setHint('Đã chụp ' + shots.length + ' trang. Chụp tiếp hoặc bấm Xong.'); }
+      needMove = false; shotQuad = null;
+      if (el('#cam-batch').checked) { updateBatchUI(); setHint('Đã chụp ' + shots.length + ' trang. Chụp tiếp hoặc bấm Xong (' + shots.length + ' trang).'); }
       else finish();
     });
     el('#cam-error-import').onclick = function () {

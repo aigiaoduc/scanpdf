@@ -286,28 +286,70 @@
 
   /* ================= Service worker & ngoại tuyến ================= */
   var swRegistration = null;
+  var updateDismissed = false; /* "Để sau": ẩn trong phiên này, mở lại app sẽ nhắc lại */
+  var updateAccepted = false;
+  function showUpdateBanner(worker) {
+    if (updateDismissed || document.querySelector('[data-testid="update-banner"]')) return;
+    var bar = document.createElement('div');
+    bar.dataset.testid = 'update-banner';
+    bar.setAttribute('role', 'alertdialog');
+    bar.setAttribute('aria-label', 'Đã có phiên bản mới');
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:300;' +
+      'max-width:520px;margin:0 auto;background:linear-gradient(150deg,#2a1e57,#211847);border:1px solid #8b5cf6;' +
+      'border-radius:18px;padding:14px 16px;box-shadow:0 14px 36px rgba(0,0,0,.55);color:#f3efff;' +
+      'display:flex;flex-wrap:wrap;align-items:center;gap:10px;animation:slide-up .25s ease';
+    bar.innerHTML = '<div style="flex:1;min-width:180px"><strong style="display:block;font-size:1rem">Đã có phiên bản mới</strong>' +
+      '<span style="color:#b6a8e0;font-size:.86rem">Cập nhật để dùng bản mới nhất, tài liệu của thầy cô vẫn giữ nguyên.</span></div>' +
+      '<button data-testid="update-later" style="padding:10px 14px;border-radius:12px;border:1px solid #3b2c72;background:#211847;color:#f3efff;font-weight:700;cursor:pointer">Để sau</button>' +
+      '<button data-testid="update-now" style="padding:10px 16px;border-radius:12px;border:none;background:linear-gradient(120deg,#7c3aed,#c026d3);color:#fff;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(147,51,234,.45)">Cập nhật ngay</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('[data-testid="update-later"]').onclick = function () {
+      updateDismissed = true;
+      bar.remove();
+    };
+    bar.querySelector('[data-testid="update-now"]').onclick = function () {
+      updateAccepted = true;
+      var btn = bar.querySelector('[data-testid="update-now"]');
+      btn.disabled = true;
+      btn.textContent = 'Đang cập nhật…';
+      var target = worker || (swRegistration && swRegistration.waiting);
+      if (target) target.postMessage({ type: 'SKIP_WAITING' });
+      else window.location.reload();
+    };
+  }
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      /* Chỉ tải lại khi người dùng đã bấm "Cập nhật ngay"; lần cài đầu tiên
+         và các trường hợp khác không cắt ngang thao tác. */
+      if (!updateAccepted || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register('sw.js').then(function (reg) {
       swRegistration = reg;
+      var checkWaiting = function () {
+        /* Có worker mới đang chờ + đang có bản cũ điều khiển = bản cập nhật thật */
+        if (reg.waiting && navigator.serviceWorker.controller) showUpdateBanner(reg.waiting);
+      };
+      checkWaiting();
       reg.addEventListener('updatefound', function () {
         var worker = reg.installing;
         if (!worker) return;
         worker.addEventListener('statechange', function () {
           if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-            Q.toast('Đã có bản mới, ứng dụng sẽ tự cập nhật…');
+            showUpdateBanner(worker);
           }
         });
       });
+      var checkUpdate = function () { reg.update().then(checkWaiting).catch(function () {}); };
+      checkUpdate(); /* kiểm tra ngay khi mở app */
+      setInterval(checkUpdate, 30 * 60 * 1000); /* định kỳ khi app đang mở */
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') checkUpdate();
+      });
     }).catch(function () { /* chưa có sw.js hoặc không hỗ trợ: app vẫn chạy */ });
-    var reloaded = false;
-    var hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (!hadController) { hadController = true; return; } /* lần cài đầu: không tải lại, tránh cắt ngang thao tác */
-      if (reloaded) return;
-      reloaded = true;
-      window.location.reload();
-    });
   }
   /* Yêu cầu SW cache toàn bộ app + thư viện để dùng ngoại tuyến */
   window.__quetOffline = function () {
@@ -469,7 +511,7 @@
   window.__quet = {
     listDocs: function () { return Q.db.listDocs(); },
     listFolders: function () { return Q.db.listFolders(); },
-    version: '1.2.0'
+    version: '1.3.0'
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

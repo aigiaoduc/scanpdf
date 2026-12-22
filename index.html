@@ -218,14 +218,14 @@
 
       <section class="me-card about">
         <div class="logo small"><span class="logo-mark" data-icon="scan"></span><span class="logo-text">Quét <em>Tài Liệu</em></span></div>
-        <p>Phiên bản <span id="app-version">1.2.0</span></p>
+        <p>Phiên bản <span id="app-version">1.3.0</span></p>
         <p>Xử lý trên thiết bị · Không tài khoản · Không quảng cáo · Không gửi dữ liệu lên máy chủ</p>
         <p class="credit">Miễn phí · Thầy Trần Hồng Quân · <a href="https://aigiaoduc.io.vn" target="_blank" rel="noopener">aigiaoduc.io.vn</a></p>
       </section>
     </div>
   </main>
 
-  <!-- ============ TRÌNH CHỈNH ============ -->
+  <!-- ============ TRÌNH CHỈNH (một khung hình kiểu CapCut) ============ -->
   <main id="view-editor" class="view overlay-view" data-testid="view-editor">
     <header class="editor-head">
       <button class="icon-btn" id="ed-back" data-testid="ed-back" title="Quay lại"><span data-icon="back"></span></button>
@@ -233,108 +233,127 @@
       <button class="icon-btn" id="ed-move" data-testid="ed-move" title="Chuyển thư mục"><span data-icon="folder"></span></button>
       <button class="btn btn-primary btn-sm" id="ed-quick-pdf" data-testid="ed-quick-pdf">Lưu PDF nhanh</button>
     </header>
+
     <div class="editor-body">
       <section class="editor-stage">
         <div class="stage-tools">
           <span id="ed-page-label" data-testid="ed-page-label" class="page-label">Trang 1/1</span>
+          <button class="crop-pill" id="crop-pill" data-testid="crop-pill" hidden><span class="crop-pill-badge">!</span> Chưa rõ mép giấy</button>
           <span class="spacer"></span>
-          <button class="chip-btn" id="ed-compare" data-testid="ed-compare"><span data-icon="eye"></span> So với ảnh gốc</button>
-          <button class="chip-btn" id="ed-zoom" data-testid="ed-zoom"><span data-icon="zoom"></span> Phóng to</button>
         </div>
         <div class="stage-img-wrap" id="stage-wrap">
           <img id="ed-img" data-testid="ed-img" alt="Trang tài liệu đang chỉnh">
           <div id="ed-img-loading" class="img-loading" hidden>Đang tải…</div>
         </div>
-        <div id="crop-banner" class="crop-banner" data-testid="crop-banner" hidden>
-          <span>Trang này em chưa dò rõ mép giấy.</span>
-          <button class="btn btn-primary btn-sm" id="crop-banner-btn" data-testid="crop-banner-btn">Sửa 4 góc</button>
-        </div>
         <div class="thumb-strip-wrap">
           <div id="thumb-strip" data-testid="thumb-strip" class="thumb-strip"></div>
-          <div class="page-actions">
-            <button class="chip-btn" id="page-up" data-testid="page-up"><span data-icon="up"></span> Đưa lên</button>
-            <button class="chip-btn" id="page-down" data-testid="page-down"><span data-icon="down"></span> Đưa xuống</button>
-            <button class="chip-btn danger" id="page-del" data-testid="page-del"><span data-icon="trash"></span> Xóa trang</button>
-          </div>
         </div>
       </section>
 
-      <section class="editor-panel">
-        <nav class="tabs" role="tablist">
-          <button class="tab-btn active" data-tab="edit" data-testid="tab-edit">Chỉnh trang</button>
-          <button class="tab-btn" data-tab="export" data-testid="tab-export">Xuất tệp</button>
-        </nav>
+      <section class="editor-panel-wrap">
+        <!-- Panel: Trang -->
+        <div class="edpanel" id="edpanel-pages" data-testid="edpanel-pages" hidden>
+          <div class="ed-action-grid">
+            <button class="ed-action" id="edbar-add" data-testid="edbar-add"><span data-icon="plus"></span><span>Thêm trang</span></button>
+            <button class="ed-action" id="edbar-paste" data-testid="edbar-paste"><span data-icon="clipboard"></span><span>Dán ảnh</span></button>
+            <button class="ed-action" id="page-up" data-testid="page-up"><span data-icon="up"></span><span>Đưa lên</span></button>
+            <button class="ed-action" id="page-down" data-testid="page-down"><span data-icon="down"></span><span>Đưa xuống</span></button>
+            <button class="ed-action" id="ed-compare" data-testid="ed-compare"><span data-icon="eye"></span><span>Giữ xem gốc</span></button>
+            <button class="ed-action" id="ed-zoom" data-testid="ed-zoom"><span data-icon="zoom"></span><span>Phóng to</span></button>
+            <button class="ed-action warn" id="pages-fix-weak" data-testid="pages-fix-weak" hidden><span class="ed-action-badge">!</span><span id="pages-fix-weak-label">Sửa trang yếu</span></button>
+            <button class="ed-action danger" id="page-del" data-testid="page-del"><span data-icon="trash"></span><span>Xóa trang</span></button>
+          </div>
+          <p class="edpanel-note">Bấm ảnh nhỏ dưới ảnh chính (hoặc vuốt trái/phải trên ảnh) để chuyển trang. Trang có dấu <strong>!</strong> là trang chưa dò rõ mép giấy, sửa sau cũng được.</p>
+        </div>
 
-        <div id="panel-edit" class="tab-panel active">
-          <div class="panel-sec">
-            <button class="btn btn-ghost btn-block" id="btn-crop" data-testid="btn-crop"><span data-icon="crop"></span> Cắt 4 góc</button>
+        <!-- Panel: Cắt góc -->
+        <div class="edpanel" id="edpanel-crop" data-testid="edpanel-crop" hidden>
+          <div id="crop-banner" class="crop-banner in-panel" data-testid="crop-banner" hidden>
+            <span>Trang này em chưa dò rõ mép giấy. Không bắt buộc sửa ngay, thầy cô rảnh tay thì kéo 4 góc giúp em nhé.</span>
+            <button class="btn btn-primary btn-sm" id="crop-banner-btn" data-testid="crop-banner-btn">Sửa 4 góc</button>
           </div>
-          <div class="panel-sec">
-            <h3>Bộ màu</h3>
-            <div id="filter-grid" data-testid="filter-grid" class="filter-grid"></div>
-            <div class="row-line mt">
-              <span class="field-label">Cường độ</span>
-              <div class="seg" id="intensity-seg" data-testid="intensity-seg">
-                <button class="seg-btn" data-intensity="light">Nhẹ</button>
-                <button class="seg-btn active" data-intensity="medium">Vừa</button>
-                <button class="seg-btn" data-intensity="strong">Mạnh</button>
-              </div>
-            </div>
-            <button class="link-btn mt" id="filter-all" data-testid="filter-all">Áp dụng bộ màu cho tất cả trang</button>
+          <button class="btn btn-primary btn-block" id="btn-crop" data-testid="btn-crop"><span data-icon="crop"></span> Kéo 4 góc giấy</button>
+          <div class="ed-btn-row">
+            <button class="btn btn-ghost" id="btn-redetect" data-testid="btn-redetect"><span data-icon="scan"></span> Tìm mép lại tự động</button>
+            <button class="btn btn-ghost" id="btn-fullframe" data-testid="btn-fullframe"><span data-icon="image"></span> Dùng toàn bộ ảnh</button>
           </div>
-          <div class="panel-sec">
-            <h3>Khổ giấy</h3>
-            <div class="seg wrap" id="paper-seg" data-testid="paper-seg">
-              <button class="seg-btn" data-paper="a4">A4</button>
-              <button class="seg-btn" data-paper="letter">Letter</button>
-              <button class="seg-btn" data-paper="keep">Giữ tỷ lệ</button>
-              <button class="seg-btn" data-paper="custom">Tùy chỉnh</button>
+          <p class="edpanel-note">Quét hàng loạt cứ chụp tiếp cho xong, trang nào có dấu <strong>!</strong> mình sửa góc sau một lượt.</p>
+        </div>
+
+        <!-- Panel: Bộ lọc -->
+        <div class="edpanel" id="edpanel-filter" data-testid="edpanel-filter" hidden>
+          <div id="filter-grid" data-testid="filter-grid" class="filter-grid"></div>
+          <div class="row-line ed-filter-row">
+            <span class="field-label">Cường độ</span>
+            <div class="seg" id="intensity-seg" data-testid="intensity-seg">
+              <button class="seg-btn" data-intensity="light">Nhẹ</button>
+              <button class="seg-btn active" data-intensity="medium">Vừa</button>
+              <button class="seg-btn" data-intensity="strong">Mạnh</button>
             </div>
-            <div class="row-line mt" id="paper-custom" hidden>
-              <label class="num-field">Rộng (mm)<input id="paper-w" data-testid="paper-w" type="number" min="30" max="1000" step="1"></label>
-              <label class="num-field">Cao (mm)<input id="paper-h" data-testid="paper-h" type="number" min="30" max="1000" step="1"></label>
-              <button class="btn btn-ghost btn-sm" id="paper-apply" data-testid="paper-apply">Áp dụng</button>
-            </div>
-          </div>
-          <div class="panel-sec">
-            <button class="btn btn-ghost btn-block" id="btn-rotate" data-testid="btn-rotate"><span data-icon="rotate"></span> Xoay 90°</button>
+            <span class="spacer"></span>
+            <button class="chip-btn" id="filter-all" data-testid="filter-all">Áp dụng cho tất cả trang</button>
           </div>
         </div>
 
-        <div id="panel-export" class="tab-panel">
-          <div class="panel-sec">
-            <h3>Xuất thành tệp</h3>
-            <button class="export-card" id="btn-export-pdf" data-testid="btn-export-pdf">
-              <span class="tr-ic" data-icon="pdf"></span>
-              <span class="tr-tx"><strong>Xuất PDF</strong><small>Giữ nguyên ảnh trang đã chỉnh, rõ nét để in và gửi</small></span>
-            </button>
-            <div class="progress-wrap" id="export-progress-wrap" hidden>
-              <div class="progress-bar"><div id="export-progress" data-testid="export-progress"></div></div>
-              <span id="export-progress-text" data-testid="export-progress-text">Đang chuẩn bị…</span>
-            </div>
+        <!-- Panel: Xoay -->
+        <div class="edpanel" id="edpanel-rotate" data-testid="edpanel-rotate" hidden>
+          <div class="ed-btn-row tall">
+            <button class="btn btn-ghost" id="btn-rotate-left" data-testid="btn-rotate-left"><span data-icon="rotate"></span> Xoay trái 90°</button>
+            <button class="btn btn-primary" id="btn-rotate" data-testid="btn-rotate"><span data-icon="rotate"></span> Xoay phải 90°</button>
           </div>
-          <div class="panel-sec">
-            <h3>Khổ giấy khi xuất</h3>
-            <div class="seg wrap" id="export-paper-seg" data-testid="export-paper-seg">
-              <button class="seg-btn active" data-epaper="page">Theo từng trang</button>
-              <button class="seg-btn" data-epaper="a4">A4</button>
-              <button class="seg-btn" data-epaper="letter">Letter</button>
-              <button class="seg-btn" data-epaper="keep">Giữ tỷ lệ</button>
-              <button class="seg-btn" data-epaper="custom">Tùy chỉnh</button>
-            </div>
-            <div class="row-line mt" id="export-paper-custom" hidden>
-              <label class="num-field">Rộng (mm)<input id="epaper-w" data-testid="epaper-w" type="number" min="30" max="1000" value="210"></label>
-              <label class="num-field">Cao (mm)<input id="epaper-h" data-testid="epaper-h" type="number" min="30" max="1000" value="297"></label>
-            </div>
+          <p class="edpanel-note" id="rotate-state" data-testid="rotate-state">Trang đang thẳng.</p>
+        </div>
+
+        <!-- Panel: Khổ giấy -->
+        <div class="edpanel" id="edpanel-paper" data-testid="edpanel-paper" hidden>
+          <div class="seg wrap" id="paper-seg" data-testid="paper-seg">
+            <button class="seg-btn" data-paper="a4">A4</button>
+            <button class="seg-btn" data-paper="letter">Letter</button>
+            <button class="seg-btn" data-paper="keep">Giữ tỷ lệ</button>
+            <button class="seg-btn" data-paper="custom">Tùy chỉnh</button>
+          </div>
+          <div class="row-line mt" id="paper-custom" hidden>
+            <label class="num-field">Rộng (mm)<input id="paper-w" data-testid="paper-w" type="number" min="30" max="1000" step="1"></label>
+            <label class="num-field">Cao (mm)<input id="paper-h" data-testid="paper-h" type="number" min="30" max="1000" step="1"></label>
+            <button class="btn btn-ghost btn-sm" id="paper-apply" data-testid="paper-apply">Áp dụng</button>
+          </div>
+          <button class="link-btn mt" id="paper-all" data-testid="paper-all">Áp dụng khổ giấy này cho tất cả trang</button>
+          <p class="edpanel-note">Khổ giấy của trang đang chọn khi xuất PDF.</p>
+        </div>
+
+        <!-- Panel: Xuất -->
+        <div class="edpanel" id="panel-export" data-testid="edpanel-export" hidden>
+          <button class="export-card" id="btn-export-pdf" data-testid="btn-export-pdf">
+            <span class="tr-ic" data-icon="pdf"></span>
+            <span class="tr-tx"><strong>Xuất PDF</strong><small>Giữ nguyên ảnh trang đã chỉnh, rõ nét để in và gửi</small></span>
+          </button>
+          <div class="progress-wrap" id="export-progress-wrap" hidden>
+            <div class="progress-bar"><div id="export-progress" data-testid="export-progress"></div></div>
+            <span id="export-progress-text" data-testid="export-progress-text">Đang chuẩn bị…</span>
+          </div>
+          <div class="field-label ed-export-label">Khổ giấy khi xuất</div>
+          <div class="seg wrap" id="export-paper-seg" data-testid="export-paper-seg">
+            <button class="seg-btn active" data-epaper="page">Theo từng trang</button>
+            <button class="seg-btn" data-epaper="a4">A4</button>
+            <button class="seg-btn" data-epaper="letter">Letter</button>
+            <button class="seg-btn" data-epaper="keep">Giữ tỷ lệ</button>
+            <button class="seg-btn" data-epaper="custom">Tùy chỉnh</button>
+          </div>
+          <div class="row-line mt" id="export-paper-custom" hidden>
+            <label class="num-field">Rộng (mm)<input id="epaper-w" data-testid="epaper-w" type="number" min="30" max="1000" value="210"></label>
+            <label class="num-field">Cao (mm)<input id="epaper-h" data-testid="epaper-h" type="number" min="30" max="1000" value="297"></label>
           </div>
         </div>
       </section>
     </div>
-    <nav class="editor-bar">
-      <button data-testid="edbar-add" id="edbar-add"><span data-icon="plus"></span>Thêm</button>
-      <button data-testid="edbar-paste" id="edbar-paste"><span data-icon="clipboard"></span>Dán ảnh</button>
-      <button data-testid="edbar-edit" id="edbar-edit"><span data-icon="crop"></span>Sửa</button>
-      <button data-testid="edbar-export" id="edbar-export"><span data-icon="share"></span>Xuất tệp</button>
+
+    <nav class="editor-bar ed-toolbar" data-testid="ed-toolbar" aria-label="Công cụ chỉnh trang">
+      <button class="ed-tool" data-tool="pages" data-testid="edtool-pages" aria-pressed="false"><span data-icon="images"></span><span>Trang</span></button>
+      <button class="ed-tool" data-tool="crop" data-testid="edtool-crop" aria-pressed="false"><span data-icon="crop"></span><span>Cắt góc</span><span class="ed-tool-badge" id="edtool-crop-badge" data-testid="edtool-crop-badge" hidden>!</span></button>
+      <button class="ed-tool" data-tool="filter" data-testid="edtool-filter" aria-pressed="false"><span data-icon="edit"></span><span>Bộ lọc</span></button>
+      <button class="ed-tool" data-tool="rotate" data-testid="edtool-rotate" aria-pressed="false"><span data-icon="rotate"></span><span>Xoay</span></button>
+      <button class="ed-tool" data-tool="paper" data-testid="edtool-paper" aria-pressed="false"><span data-icon="file"></span><span>Khổ giấy</span></button>
+      <button class="ed-tool" data-tool="export" data-testid="edtool-export" aria-pressed="false"><span data-icon="share"></span><span>Xuất</span></button>
     </nav>
   </main>
 
@@ -362,12 +381,12 @@
       <div class="cam-row">
         <button class="cam-side" id="cam-native" data-testid="cam-native"><span data-icon="image"></span><small>Camera máy</small></button>
         <button class="shutter" id="cam-shutter" data-testid="cam-shutter" aria-label="Chụp"><span></span></button>
-        <button class="cam-side" id="cam-done" data-testid="cam-done" hidden><span data-icon="check"></span><small>Xong</small></button>
+        <button class="cam-side" id="cam-done" data-testid="cam-done" hidden><span data-icon="check"></span><small id="cam-done-label">Xong</small></button>
         <span class="cam-side placeholder" id="cam-done-ph"></span>
       </div>
       <div class="cam-row toggles">
-        <label class="check-row light"><input type="checkbox" id="cam-batch" data-testid="cam-batch"><span>Hàng loạt</span></label>
-        <label class="check-row light"><input type="checkbox" id="cam-auto" data-testid="cam-auto"><span>Tự chụp khi thấy giấy</span></label>
+        <label class="check-row light"><input type="checkbox" id="cam-batch" data-testid="cam-batch" checked><span>Hàng loạt</span></label>
+        <label class="check-row light"><input type="checkbox" id="cam-auto" data-testid="cam-auto" checked><span>Tự chụp khi thấy giấy</span></label>
       </div>
     </div>
   </main>
