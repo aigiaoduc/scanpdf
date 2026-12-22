@@ -45,6 +45,11 @@
     if (!blobs.length) return Promise.resolve(null);
     var doc = opts.targetDoc || newDoc(opts.name, opts.folderId);
     var i = 0, failed = 0, added = 0, addedWeak = 0;
+    if (Q.warmAI && Q.aiState !== 'ready') {
+      Q.warmAI(function (ratio) {
+        if (ratio < 1) Q.busy('Đang tải mô hình AI bắt mép lần đầu… ' + Math.round(ratio * 100) + '%', ratio * 100);
+      });
+    }
     Q.busy('Đang xử lý ảnh 1/' + blobs.length + '…', 0);
     var chain = Promise.resolve();
     blobs.forEach(function (blob) {
@@ -54,7 +59,8 @@
         return Q.nextFrame().then(function () {
           var item = blob && blob.blob ? blob : { blob: blob, corners: null };
           return Q.pageFromImageBlob(item.blob, {
-            filter: opts.filter || 'paper', corners: item.corners || undefined
+            filter: opts.filter || 'paper', corners: item.corners || undefined,
+            cornerSource: item.cornerSource || undefined
           });
         }).then(function (page) {
           doc.pages.push(page);

@@ -24,9 +24,12 @@
  *   - { type: 'SKIP_WAITING' }  -> kích hoạt ngay bản service worker đang chờ.
  */
 
-const VERSION = 'quet-tai-lieu-v1.3.0';
+const VERSION = 'quet-tai-lieu-v1.4.0';
 const CACHE_NAME = VERSION;
 const CACHE_PREFIX = 'quet-tai-lieu-';
+/* Cache mô hình AI riêng: KHÔNG xóa khi app cập nhật phiên bản, để
+ * người dùng không phải tải lại ~16 MB mô hình + runtime mỗi bản mới. */
+const AI_CACHE = 'quet-tai-lieu-ai-v1';
 
 /* App shell: khung ứng dụng + icon. Đường dẫn tương đối theo vị trí sw.js
  * (gốc thư mục app) nên chạy đúng cả khi đăng ở thư mục con của GitHub Pages. */
@@ -38,6 +41,8 @@ const APP_SHELL = [
   './js/icons.js',
   './js/db.js',
   './js/image.js',
+  './js/detect-client.js',
+  './js/detect-worker.js',
   './js/camera.js',
   './js/editor.js',
   './js/export.js',
@@ -57,6 +62,10 @@ const APP_SHELL = [
 /* Thư viện đóng gói sẵn trong lib/ (dùng offline), khớp đúng
  * danh sách file thật trong lib/VENDOR.md. */
 const LIB_FILES = [
+  './lib/doc-scanner/detect.js',
+  './lib/doc-scanner/edges.js',
+  './lib/doc-scanner/geometry.js',
+  './lib/doc-scanner/image.js',
   './lib/pdf.min.js',
   './lib/pdf.worker.min.js',
   './lib/pdf-lib.min.js',
@@ -66,6 +75,15 @@ const LIB_FILES = [
 ];
 
 const PRECACHE_URLS = APP_SHELL.concat(LIB_FILES);
+
+/* Mô hình AI + runtime: tải lười khi mở camera/nhập ảnh lần đầu, giữ
+ * trong AI_CACHE để dùng offline; nút "Dùng ngoại tuyến" tải sẵn luôn. */
+const AI_FILES = [
+  './lib/ai/docaligner-lcnet100.onnx',
+  './lib/ai/ort.wasm.min.mjs',
+  './lib/ai/ort-wasm-simd-threaded.mjs',
+  './lib/ai/ort-wasm-simd-threaded.wasm',
+];
 
 /* Tải một URL và đưa vào cache. Trả về true nếu cache thành công.
  * Dùng cache: 'reload' để bỏ qua HTTP cache của trình duyệt, luôn lấy bản
@@ -82,8 +100,8 @@ async function fetchAndCache(cache, url) {
 
 /* Cache một danh sách URL bằng allSettled: từng file lỗi/thiếu không làm
  * hỏng cả quá trình. Trả về { cached, failed }. */
-async function cacheUrls(urls) {
-  const cache = await caches.open(CACHE_NAME);
+async function cacheUrls(urls, cacheName) {
+  const cache = await caches.open(cacheName || CACHE_NAME);
   const results = await Promise.allSettled(urls.map((url) => fetchAndCache(cache, url)));
   const failed = [];
   let cached = 0;
@@ -111,7 +129,7 @@ self.addEventListener('activate', (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME && key !== AI_CACHE)
           .map((key) => caches.delete(key))
       );
       await self.clients.claim();
@@ -138,7 +156,10 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       (async () => {
         try {
-          const { cached, failed } = await cacheUrls(PRECACHE_URLS);
+          const main = await cacheUrls(PRECACHE_URLS);
+          const ai = await cacheUrls(AI_FILES, AI_CACHE);
+          const cached = main.cached + ai.cached;
+          const failed = main.failed.concat(ai.failed);
           reply({ type: 'CACHE_ALL_DONE', ok: failed.length === 0, cached, failed });
         } catch (err) {
           reply({
@@ -203,6 +224,23 @@ self.addEventListener('fetch', (event) => {
           (await cache.match('./', { ignoreSearch: true }));
         if (cached) return cached;
         return networkFirst(request);
+      })()
+    );
+    return;
+  }
+
+  /* File AI: cache riêng bền qua các phiên bản app */
+  if (url.pathname.includes('/lib/ai/')) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(AI_CACHE);
+        const cached = await cache.match(request, { ignoreSearch: true });
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response && response.ok) {
+          cache.put(request, response.clone()).catch(() => {});
+        }
+        return response;
       })()
     );
     return;

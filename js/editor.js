@@ -300,10 +300,14 @@
     });
     m.box.querySelector('[data-x="detect"]').onclick = function () {
       Q.loadImage(p.originalBlob).then(function (im) {
-        var found = Q.detectCorners(im, im.naturalWidth, im.naturalHeight);
-        Q.releaseImage(im);
-        if (found) { corners = found; draw(); Q.toast('Đã tìm thấy mép giấy.'); }
-        else Q.toast('Chưa dò rõ mép giấy, thầy cô kéo chấm thủ công giúp em nhé.', true);
+        var detectP = Q.detectFinal
+          ? Q.detectFinal(im, im.naturalWidth, im.naturalHeight)
+          : Promise.resolve(null);
+        return detectP.then(function (found) {
+          Q.releaseImage(im);
+          if (found && found.corners) { corners = found.corners; draw(); Q.toast('Đã tìm thấy mép giấy.'); }
+          else Q.toast('Chưa dò rõ mép giấy, thầy cô kéo chấm thủ công giúp em nhé.', true);
+        });
       });
     };
     m.box.querySelector('[data-x="full"]').onclick = function () {
@@ -353,11 +357,11 @@
     if (!p || !p.originalBlob) return;
     Q.busy('Đang tìm lại mép giấy…', 40);
     Q.loadImage(p.originalBlob).then(function (im) {
-      var found = Q.detectDocument
-        ? Q.detectDocument(im, im.naturalWidth, im.naturalHeight)
-        : null;
-      var corners = found && !found.fullFrame ? found.corners
-        : (Q.detectCorners ? Q.detectCorners(im, im.naturalWidth, im.naturalHeight) : null);
+      var detectP = Q.detectFinal
+        ? Q.detectFinal(im, im.naturalWidth, im.naturalHeight)
+        : Promise.resolve(null);
+      return detectP.then(function (found) {
+      var corners = found && found.corners ? found.corners : null;
       Q.releaseImage(im);
       Q.busy(false);
       if (corners && Q.quadLooksValid(corners)) {
@@ -365,6 +369,7 @@
       } else {
         Q.toast('Em vẫn chưa dò rõ mép trang này. Thầy cô bấm Kéo 4 góc giúp em nhé.', true);
       }
+      });
     }).catch(function () {
       Q.busy(false);
       Q.toast('Chưa tìm lại được mép giấy, thầy cô kéo 4 góc giúp em nhé.', true);

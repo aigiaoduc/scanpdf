@@ -924,6 +924,59 @@
         gray[rowBase + x] = 0.299 * d[di] + 0.587 * d[di + 1] + 0.114 * d[di + 2];
       }
     }
+    /* Sauvola + làm đậm mực (kiểu CamScanner): ngưỡng thích ứng cục bộ
+       T = m * (1 + k*(s/R - 1)) trên ảnh tích phân. Pixel dưới ngưỡng là
+       mực -> đậm thêm; trên ngưỡng là giấy -> đẩy về trắng. Trộn mềm theo
+       khoảng cách tới ngưỡng và giữ tỉ lệ màu (dấu đỏ/mực xanh còn màu),
+       không nhị phân cứng như bộ lọc Đen trắng. */
+    (function sauvolaRefine() {
+      var radius = Math.max(8, Math.min(26, Math.round(Math.min(w, h) / 42)));
+      var iw = w + 1;
+      var integral = new Float64Array(iw * (h + 1));
+      var integralSq = new Float64Array(iw * (h + 1));
+      var xx, yy;
+      for (yy = 0; yy < h; yy++) {
+        var rowSum = 0, rowSq = 0;
+        for (xx = 0; xx < w; xx++) {
+          var gv = gray[yy * w + xx];
+          rowSum += gv; rowSq += gv * gv;
+          integral[(yy + 1) * iw + xx + 1] = integral[yy * iw + xx + 1] + rowSum;
+          integralSq[(yy + 1) * iw + xx + 1] = integralSq[yy * iw + xx + 1] + rowSq;
+        }
+      }
+      var rectSum = function (table, x0, y0, x1, y1) {
+        return table[y1 * iw + x1] - table[y0 * iw + x1] - table[y1 * iw + x0] + table[y0 * iw + x0];
+      };
+      var kSau = 0.32, strength = Q.clamp(0.75 * k, 0.3, 1);
+      for (yy = 0; yy < h; yy++) {
+        var y0 = Math.max(0, yy - radius), y1 = Math.min(h, yy + radius + 1);
+        for (xx = 0; xx < w; xx++) {
+          var x0 = Math.max(0, xx - radius), x1 = Math.min(w, xx + radius + 1);
+          var n = (x1 - x0) * (y1 - y0);
+          var mean = rectSum(integral, x0, y0, x1, y1) / n;
+          var variance = Math.max(0, rectSum(integralSq, x0, y0, x1, y1) / n - mean * mean);
+          var std = Math.sqrt(variance);
+          var thr = mean * (1 + kSau * (std / 128 - 1));
+          var idx = yy * w + xx, g0 = gray[idx];
+          var dist = (g0 - thr) / 42; /* âm = mực, dương = giấy */
+          var target;
+          if (dist < 0) {
+            var inkAmt = Math.min(1, -dist) * strength;
+            target = g0 * (1 - 0.42 * inkAmt);
+          } else {
+            var paperAmt = Math.min(1, dist) * strength;
+            target = g0 + (Math.min(255, g0 * 1.03 + 7) - g0) * paperAmt;
+          }
+          if (Math.abs(target - g0) < 1.5) continue;
+          var ratio = Q.clamp(target / Math.max(g0, 1), 0.35, 1.6);
+          var dj = idx * 4;
+          d[dj] = Q.clamp(d[dj] * ratio, 0, 255);
+          d[dj + 1] = Q.clamp(d[dj + 1] * ratio, 0, 255);
+          d[dj + 2] = Q.clamp(d[dj + 2] * ratio, 0, 255);
+          gray[idx] = target;
+        }
+      }
+    })();
     /* Unsharp mask nhẹ trên thang xám: trừ bản mờ hộp bán kính 2
        (cửa sổ trượt O(n)), kẹp đóng góp để tránh quầng halo. */
     var amount = Q.clamp(0.38 * k, 0, 0.6), r2 = 2, win = 2 * r2 + 1;
@@ -1179,29 +1232,53 @@
       return Q.renderPage(page);
     });
   };
-  /* Tạo trang từ một Blob ảnh: dò mép -> nắn -> lọc Giấy trắng */
+  /* Tạo trang từ một Blob ảnh: DÒ LẠI final trên ảnh đã chụp/nhập
+     (AI + cổ điển, chọn ứng viên qua cổng) -> nắn -> lọc Giấy trắng.
+     Góc live/khung cố định từ camera chỉ là dự phòng khi dò final không
+     chắc; không chắc nữa thì dùng khung mặc định + gắn dấu sửa sau. */
   Q.pageFromImageBlob = function (blob, opts) {
     opts = opts || {};
     return Q.loadImage(blob).then(function (img) {
       var w = img.naturalWidth, h = img.naturalHeight;
-      var found = (!opts.corners && !opts.noDetect) ? Q.detectDocument(img, w, h) : null;
-      var corners = opts.corners || (opts.noDetect ? Q.fullCorners() : (found ? found.corners : Q.insetCorners(0.06)));
-      var needsCrop = !opts.corners && !opts.noDetect && !found;
-      var warpedRaw = Q.warpCanvas(img, corners);
-      Q.releaseImage(img);
-      /* Nắn xong vẫn nghiêng (sách mở chiếm hết khung) thì tự xoay thẳng */
-      var straight = opts.noDetect ? { canvas: warpedRaw, appliedDeg: 0 } : Q.deskewCanvas(warpedRaw);
-      var warped = straight.canvas;
-      /* Ảnh gốc thu nhỏ nếu quá lớn để nhẹ bộ nhớ, vẫn đủ nắn lại */
-      return normalizeOriginal(blob).then(function (origBlob) {
-        return Q.canvasBlob(warped, 'image/jpeg', 0.9).then(function (warpedBlob) {
-          var page = Q.newPage({
-            originalBlob: origBlob, warpedBlob: warpedBlob, corners: corners,
-            skewDeg: straight.appliedDeg, needsCrop: needsCrop,
-            detectScore: found ? found.score : (opts.corners ? 1 : 0),
-            filter: opts.filter || 'paper', intensity: opts.intensity || 'medium'
+      var detectP = opts.noDetect
+        ? Promise.resolve(null)
+        : (Q.detectFinal ? Q.detectFinal(img, w, h)
+          : Promise.resolve(Q.detectDocument(img, w, h)));
+      return detectP.then(function (found) {
+        var corners, needsCrop = false, score = 0, source = null;
+        if (opts.noDetect) {
+          corners = Q.fullCorners();
+        } else if (found && found.corners) {
+          corners = found.corners; score = found.score; source = found.source;
+          needsCrop = source === 'fullframe';
+        } else if (opts.corners && Q.quadLooksValid(opts.corners)) {
+          corners = opts.corners; score = 0.6; source = opts.cornerSource || 'live';
+          needsCrop = source !== 'guide';
+        } else {
+          corners = Q.insetCorners(0.06);
+          needsCrop = true;
+        }
+        var warpedRaw = Q.warpCanvas(img, corners);
+        Q.releaseImage(img);
+        /* Nắn xong vẫn nghiêng (sách mở chiếm hết khung) thì tự xoay thẳng */
+        var straight = opts.noDetect ? { canvas: warpedRaw, appliedDeg: 0 } : Q.deskewCanvas(warpedRaw);
+        var warped = straight.canvas;
+        /* Trang tỉ lệ gần A4 thì chuẩn hóa khổ xuất A4 */
+        var metrics = Q.quadMetrics ? Q.quadMetrics(corners) : null;
+        var paper = (metrics && metrics.aspect >= 1.25 && metrics.aspect <= 1.62)
+          ? { type: 'a4', wMm: 210, hMm: 297 }
+          : { type: 'keep', wMm: 210, hMm: 297 };
+        /* Ảnh gốc thu nhỏ nếu quá lớn để nhẹ bộ nhớ, vẫn đủ nắn lại */
+        return normalizeOriginal(blob).then(function (origBlob) {
+          return Q.canvasBlob(warped, 'image/jpeg', 0.9).then(function (warpedBlob) {
+            var page = Q.newPage({
+              originalBlob: origBlob, warpedBlob: warpedBlob, corners: corners,
+              skewDeg: straight.appliedDeg, needsCrop: needsCrop,
+              detectScore: score, detectSource: source, paper: paper,
+              filter: opts.filter || 'paper', intensity: opts.intensity || 'medium'
+            });
+            return Q.renderPage(page).then(function () { return page; });
           });
-          return Q.renderPage(page).then(function () { return page; });
         });
       });
     });

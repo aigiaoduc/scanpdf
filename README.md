@@ -2,9 +2,17 @@
 
 Ứng dụng web quét tài liệu bằng điện thoại/máy tính: tự bắt mép giấy, nắn thẳng, lọc rõ nét và xuất PDF — chạy ngay trên trình duyệt, **xử lý hoàn toàn trên thiết bị**, không cần tài khoản, dùng được ngoại tuyến sau lần tải đầu.
 
-- **Phiên bản:** 1.3.0
+- **Phiên bản:** 1.4.0
 - **Tác giả:** Thầy Trần Hồng Quân · [aigiaoduc.io.vn](https://aigiaoduc.io.vn) · Zalo [0355213107](https://zalo.me/0355213107)
 - **Nền tảng:** Web app (PWA) — mở bằng trình duyệt, có thể "Cài đặt / Thêm vào màn hình chính" để dùng như app thật. Ưu tiên điện thoại (mobile-first), dùng tốt trên máy tính.
+
+## Mới ở v1.4.0 — AI bắt mép + khung A4 dự phòng
+
+- **AI bắt mép giấy:** mô hình DocAligner LCNet100 (DocsaidLab, Apache-2.0) chạy ngay trên thiết bị bằng ONNX Runtime Web, trong luồng riêng nên giao diện không giật. Mô hình tải lần đầu vào app với khung tiến trình phần trăm + dung lượng (tổng tải lần đầu 16,1 MB chưa nén, khoảng 7,4 MB qua mạng nén gzip), sau đó lưu trong máy để dùng ngoại tuyến và không tải lại khi app cập nhật. Đã đo 3 biến thể DocAligner trên ảnh thật: LCNet100 cho góc chuẩn nhất trong các bản chạy được trên điện thoại (FastViT-T8 hụt nhiều ca, FastViT-SA24 83 MB và suy luận ~0,9 giây/ảnh trên máy tính nên không hợp quét hàng loạt trên điện thoại).
+- **Ba lớp dò, cổng kiểm tra chặt:** AI là chính; thư viện cổ điển @quannqit/doc-scanner (MIT) và bộ dò tự viết dự phòng khi AI không chắc (sách mở, góc giấy ngoài khung). Mọi ứng viên qua cổng hình học + chất lượng nét/chói/tối; không chắc thì app từ chối nắn bậy.
+- **Khung cố định A4 dự phòng:** không bắt chắc được mép, app hiện khung A4 để căn giấy và chụp cắt theo khung (hoặc bấm bật "Khung A4" trong camera), quét hàng loạt không bị chặn.
+- **Chụp xong dò lại:** góc chốt trang được dò lại trên ảnh đã chụp ở độ phân giải cao, không dùng góc live cũ.
+- **Giấy trắng đậm mực hơn:** thêm ngưỡng thích ứng Sauvola + làm đậm mực vào bộ lọc Giấy trắng.
 
 ## Mới ở v1.3.0 — đại tu quét tự động + trình chỉnh một khung hình
 
@@ -83,7 +91,7 @@ Toàn bộ là file tĩnh (HTML/CSS/JS), không cần máy chủ xử lý, khôn
 
 1. Mở **GitHub Desktop** → **File → New repository…**, đặt tên repo (ví dụ `quet-tai-lieu`), chọn thư mục lưu trên máy, bấm **Create repository**.
 2. Copy **toàn bộ nội dung bên trong** thư mục `quet-tai-lieu/` vào thư mục repo vừa tạo — lưu ý copy *nội dung*, không copy cả thư mục bọc ngoài, sao cho **`index.html` nằm ở gốc repo**, cùng cấp với `sw.js`, `manifest.webmanifest`, `css/`, `js/`, `lib/`, `icons/`.
-3. Quay lại GitHub Desktop: ghi nội dung commit (ví dụ `Quét Tài Liệu v1.3.0`), bấm **Commit to main**, rồi **Publish repository** (hoặc **Push origin** nếu repo đã có trên GitHub).
+3. Quay lại GitHub Desktop: ghi nội dung commit (ví dụ `Quét Tài Liệu v1.4.0`), bấm **Commit to main**, rồi **Publish repository** (hoặc **Push origin** nếu repo đã có trên GitHub).
 4. Trên GitHub.com mở repo → **Settings → Pages** → mục *Build and deployment*: Source chọn **Deploy from a branch**, Branch chọn **main**, thư mục **/ (root)**, bấm **Save**.
 5. Chờ khoảng 1–3 phút, tải lại trang Settings → Pages sẽ hiện link dạng `https://<tên-tài-khoản>.github.io/quet-tai-lieu/`. Mở link đó trên điện thoại, cho phép quyền camera khi được hỏi.
 6. (Khuyến khích) Trong trình duyệt điện thoại chọn **Thêm vào màn hình chính / Cài đặt ứng dụng** để có icon và mở toàn màn hình như app thật.
@@ -91,7 +99,7 @@ Toàn bộ là file tĩnh (HTML/CSS/JS), không cần máy chủ xử lý, khôn
 ## Cập nhật bản mới
 
 1. Thay các file mới vào thư mục repo (ghi đè bản cũ).
-2. **Tăng số phiên bản trong `sw.js`**: sửa dòng `const VERSION = 'quet-tai-lieu-v1.3.0';` thành số mới, ví dụ `'quet-tai-lieu-v1.3.1'`. Bước này bắt buộc — không đổi VERSION, trình duyệt của người dùng có thể giữ bản cũ trong cache.
+2. **Tăng số phiên bản trong `sw.js`**: sửa dòng `const VERSION = 'quet-tai-lieu-v1.4.0';` thành số mới, ví dụ `'quet-tai-lieu-v1.4.1'`. Bước này bắt buộc — không đổi VERSION, trình duyệt của người dùng có thể giữ bản cũ trong cache.
 3. Commit + **Push** bằng GitHub Desktop, chờ GitHub Pages triển khai xong (1–3 phút).
 4. Người dùng mở lại app sẽ tự nhận bản mới: trang và mã app luôn ưu tiên tải bản mới nhất khi có mạng, cache cũ tự bị xóa. **Không ai phải xóa cache thủ công.** Nếu ai đó đang mở app sẵn, đóng mở lại một lần là xong.
 
@@ -131,4 +139,4 @@ Các thư viện trên thuộc về tác giả của chúng và được sử d�
 - **Liên hệ / góp ý:** Zalo [0355213107](https://zalo.me/0355213107) (trong app: tab **Tôi** → thẻ Tác giả, hoặc chân trang chủ).
 - **Ủng hộ cà phê:** nếu thấy ứng dụng hữu ích, thầy cô có thể mời thầy Quân một ly cà phê bằng mã QR Vietcombank trong app (tab **Tôi** → **Ủng hộ thầy Quân một ly cà phê**, hoặc nút **Ủng hộ cà phê** ở chân trang chủ). Ủng hộ hoàn toàn tự nguyện, ứng dụng không khóa tính năng nào.
 
-Phiên bản 1.3.0. Chúc thầy cô quét tài liệu nhanh, trang thẳng, file đẹp!
+Phiên bản 1.4.0. Chúc thầy cô quét tài liệu nhanh, trang thẳng, file đẹp!

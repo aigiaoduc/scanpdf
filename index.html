@@ -218,7 +218,7 @@
 
       <section class="me-card about">
         <div class="logo small"><span class="logo-mark" data-icon="scan"></span><span class="logo-text">Quét <em>Tài Liệu</em></span></div>
-        <p>Phiên bản <span id="app-version">1.3.0</span></p>
+        <p>Phiên bản <span id="app-version">1.4.0</span></p>
         <p>Xử lý trên thiết bị · Không tài khoản · Không quảng cáo · Không gửi dữ liệu lên máy chủ</p>
         <p class="credit">Miễn phí · Thầy Trần Hồng Quân · <a href="https://aigiaoduc.io.vn" target="_blank" rel="noopener">aigiaoduc.io.vn</a></p>
       </section>
@@ -363,6 +363,7 @@
       <video id="cam-video" data-testid="cam-video" playsinline muted autoplay></video>
       <div class="cam-guide" id="cam-guide" aria-hidden="true">
         <span class="cg tl"></span><span class="cg tr"></span><span class="cg bl"></span><span class="cg br"></span>
+        <span class="cam-guide-label" id="cam-guide-label" hidden>Khung A4 — căn giấy vào đây</span>
       </div>
       <svg id="cam-quad" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon id="cam-quad-poly" points="" /></svg>
       <div class="cam-top">
@@ -386,7 +387,8 @@
       </div>
       <div class="cam-row toggles">
         <label class="check-row light"><input type="checkbox" id="cam-batch" data-testid="cam-batch" checked><span>Hàng loạt</span></label>
-        <label class="check-row light"><input type="checkbox" id="cam-auto" data-testid="cam-auto" checked><span>Tự chụp khi thấy giấy</span></label>
+        <label class="check-row light"><input type="checkbox" id="cam-auto" data-testid="cam-auto" checked><span>Tự chụp</span></label>
+        <label class="check-row light"><input type="checkbox" id="cam-guide-toggle" data-testid="cam-guide-toggle"><span>Khung A4</span></label>
       </div>
     </div>
   </main>
@@ -485,6 +487,19 @@
     </div>
   </div>
 
+  <!-- Khung tải AI lần đầu -->
+  <div id="ai-loading" data-testid="ai-loading" hidden>
+    <div class="ai-loading-box">
+      <div class="ai-loading-ic" data-icon="scan"></div>
+      <h2>Đang tải bộ bắt mép AI</h2>
+      <p>Lần đầu dùng, em tải mô hình AI về máy để bắt mép giấy chuẩn hơn. Tải xong một lần, các lần sau mở là dùng ngay, kể cả không có mạng.</p>
+      <div class="ai-loading-pct" id="ai-loading-pct">0%</div>
+      <div class="progress-bar ai-loading-bar"><div id="ai-loading-progress"></div></div>
+      <p class="ai-loading-size" id="ai-loading-size">Đang chuẩn bị…</p>
+      <button class="btn ghost" id="ai-loading-skip" data-testid="ai-loading-skip">Bỏ qua, dùng khung A4 trong lúc chờ</button>
+    </div>
+  </div>
+
   <div id="modal-root"></div>
   <div id="toast-root" aria-live="polite"></div>
 
@@ -504,6 +519,7 @@
 <script src="js/util.js"></script>
 <script src="js/db.js"></script>
 <script src="js/image.js"></script>
+<script src="js/detect-client.js"></script>
 <script src="js/export.js"></script>
 <script src="js/import.js"></script>
 <script src="js/camera.js"></script>

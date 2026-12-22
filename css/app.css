@@ -461,3 +461,21 @@ select:focus,.text-input:focus{border-color:var(--violet)}
 #edpanel-filter .filter-item img{height:80px}
 #intensity-seg .seg-btn{padding:7px 11px}
 #edpanel-rotate{height:156px}
+
+/* v1.4.0 — khung cố định A4 dự phòng trong camera */
+.cam-guide{inset:auto;transition:opacity .25s}
+.cam-guide.active .cg{border-color:#34d399}
+.cam-guide-label{position:absolute;left:50%;top:-34px;transform:translateX(-50%);white-space:nowrap;background:rgba(6,40,28,.82);color:#a7f3d0;border:1px solid rgba(52,211,153,.6);padding:5px 12px;border-radius:999px;font-size:.78rem;font-weight:700}
+
+/* v1.4.0 — khung tải AI lần đầu */
+#ai-loading{position:fixed;inset:0;z-index:160;background:rgba(6,3,18,.72);backdrop-filter:blur(4px);display:grid;place-items:center;padding:20px}
+#ai-loading[hidden]{display:none}
+.ai-loading-box{background:var(--bg2);border:1px solid var(--line);border-radius:24px;padding:28px 24px;width:100%;max-width:400px;text-align:center;box-shadow:var(--shadow);animation:slide-up .22s ease}
+.ai-loading-ic{width:64px;height:64px;margin:0 auto 14px;border-radius:20px;background:var(--grad);display:grid;place-items:center;color:#fff}
+.ai-loading-ic .ic{width:34px;height:34px}
+.ai-loading-box h2{margin:0 0 8px;font-size:1.25rem}
+.ai-loading-box p{color:var(--muted);margin:0;line-height:1.55}
+.ai-loading-pct{font-size:2.4rem;font-weight:900;margin:16px 0 8px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ai-loading-bar{height:12px}
+.ai-loading-size{font-size:.88rem;margin-top:10px!important;font-weight:700;color:var(--text)!important}
+.ai-loading-box .btn{margin-top:18px;width:100%}

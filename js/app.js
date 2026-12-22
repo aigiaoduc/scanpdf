@@ -389,6 +389,9 @@
     syncSwitches();
     refreshOfflineStatus();
     Q.refreshLibrary();
+    /* Tải AI lần đầu ngay khi vào app (có khung tiến trình), lưu cache
+       để các lần sau dùng ngay kể cả offline */
+    setTimeout(function () { if (Q.warmAI) Q.warmAI(); }, 600);
 
     /* Điều hướng dưới */
     Q.$$('#bottom-nav .nav-btn[data-nav]').forEach(function (b) {
@@ -511,7 +514,7 @@
   window.__quet = {
     listDocs: function () { return Q.db.listDocs(); },
     listFolders: function () { return Q.db.listFolders(); },
-    version: '1.3.0'
+    version: '1.4.0'
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

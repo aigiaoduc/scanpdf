@@ -56,3 +56,15 @@ Giữ nguyên thư mục `LICENSES/` khi phát hành app.
 
 `pdf.worker.min.js` không nạp bằng thẻ script — PDF.js tự nạp qua
 `workerSrc`.
+
+## Bổ sung v1.4.0 — AI bắt mép
+
+| File | Thành phần | Giấy phép | Dung lượng (byte) | Nguồn |
+|---|---|---|---:|---|
+| `ai/docaligner-lcnet100.onnx` | DocAligner LCNet100 heatmap (DocsaidLab), SHA-256 `f4117b786e3a18470f3865c93f3c2bd69d9b998edd60f385574a5c665e79594e` | Apache-2.0 | 4.767.987 | https://github.com/DocsaidLab/DocAligner (bản sao nguyên văn qua Hugging Face kittypdf/DocAligner-ONNX, khớp manifest SHA-256) |
+| `ai/ort.wasm.min.mjs` + `ai/ort-wasm-simd-threaded.mjs` + `ai/ort-wasm-simd-threaded.wasm` | ONNX Runtime Web 1.20.1 (Microsoft), bản WASM | MIT | 48.904 + 24.618 + 11.246.032 | npm `onnxruntime-web@1.20.1` |
+| `doc-scanner/detect.js`, `edges.js`, `geometry.js`, `image.js` | @quannqit/doc-scanner 0.2.3 (bộ dò cổ điển dự phòng) | MIT | 37.993 | npm `@quannqit/doc-scanner@0.2.3` |
+
+Giấy phép tương ứng: `LICENSES/DocAligner-LICENSE.txt` (Apache-2.0),
+`LICENSES/onnxruntime-web-LICENSE.txt` (MIT), `LICENSES/doc-scanner-LICENSE.txt` (MIT).
+Mô hình AI và runtime tải lười lần đầu, lưu cache riêng `quet-tai-lieu-ai-v1`.
